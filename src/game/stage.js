@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'; import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'; import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'; import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { A } from './assets.js'; import { S } from './save.js';
 export const quality = () => { const q = S.set.quality; if (q !== 'auto') return q; const m = matchMedia('(pointer:coarse)').matches; return m ? ((navigator.deviceMemory || 6) <= 3 ? 'rendah' : 'sedang') : 'tinggi'; };
-// [pajanan, kekuatan pantulan] tiap arena
-const LOOK = { kamar: [1, 1], mandi: [1, 1], dapur: [1, 1], keluarga: [1.15, 1.25], garasi: [1.15, 1.15] };
+// [pajanan, kekuatan pantulan, cahaya sekitar untuk pesawat] tiap arena
+const LOOK = { kamar: [1, 1, 1], mandi: [1, 1, 1.7], dapur: [1, 1, 1.5], keluarga: [1.15, 1.25, 1.7], garasi: [1.15, 1.15, 1.6] };
 export class Stage {
   constructor(canvas) {
     this.q = quality(); const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: this.q !== 'tinggi', powerPreference: 'high-performance' })); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = this.q !== 'rendah'; r.shadowMap.type = THREE.PCFShadowMap;
@@ -31,7 +31,7 @@ export class Stage {
   }
   dust() { const n = this.q === 'rendah' ? 120 : 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = Math.random() - 0.5; p[i * 3 + 1] = Math.random(); p[i * 3 + 2] = Math.random() - 0.5; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.du = { value: 0 }; this.du2 = { value: new THREE.Vector3(80, 28, 64) }; const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: this.du, b: this.du2 }, vertexShader: 'uniform float t; uniform vec3 b; varying float a; void main(){ vec3 p=position*b; p.x+=sin(t*0.13+p.y)*1.5; p.y+=sin(t*0.17+p.x)*0.9; p.z+=cos(t*0.11+p.z)*1.4; vec4 q=viewMatrix*vec4(p,1.0); a=smoothstep(26.0,4.0,-q.z)*smoothstep(0.5,2.5,-q.z); gl_PointSize=clamp(26.0/-q.z,1.0,5.0); gl_Position=projectionMatrix*q; }', fragmentShader: 'varying float a; void main(){ float d=length(gl_PointCoord-0.5); gl_FragColor=vec4(vec3(1.0,0.9,0.72)*smoothstep(0.5,0.0,d)*a*0.3,1.0); }' })); m.frustumCulled = false; this.scene.add(m); }
   sunVis(x, y, z) { if (this.night) return 0; const d = this.sd, t = (A.meta.size[0] - 1.1 - x) / d.x, Y = y + d.y * t, Z = z + d.z * t; if (!A.meta.win.some((w) => Z > w[0] && Z < w[1] && Y > w[2] && Y < w[3])) return 0; const f = A.sdf.cast(x + d.x * 0.7, y + d.y * 0.7, z + d.z * 0.7, d.x, d.y, d.z, Math.max(0, t - 3), 0.3); return f >= t - 3.05 ? 1 : 0; }
-  amb(x, y, z) { const d = Math.min(1, A.sdf.sample(x, Math.min(27, y + 1.5), z) / 3.2); return 0.5 + 0.5 * d; }
+  amb(x, y, z) { const d = Math.min(1, A.sdf.sample(x, Math.min(27, y + 1.5), z) / 3.2); return (0.5 + 0.5 * d) * (LOOK[A.map] || LOOK.kamar)[2]; }
   focus(p) { const L = this.sun; L.position.copy(p).addScaledVector(this.sd, 12); L.target.position.copy(p); }
   size() { const w = innerWidth, h = innerHeight, cap = this.q === 'rendah' ? 720 : this.q === 'sedang' ? 1080 : 1440, pr = Math.min(devicePixelRatio || 1, cap / Math.min(w, h)) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); if (this.comp) { this.comp.setPixelRatio(pr); this.comp.setSize(w, h); } this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   /** turunkan resolusi bila HP kewalahan, naikkan lagi bila longgar */

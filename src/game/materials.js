@@ -13,7 +13,7 @@ export function patchRoom(m) {
     const env = chunk.envmap_physical_pars_fragment.replace(INV, INV + BOX).replace('return PI * envMapColor.rgb * envMapIntensity;', 'return vec3(0.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec3 uBx; uniform vec3 uBc;').replace('#include <envmap_physical_pars_fragment>', env)
       .replace('#include <lights_fragment_begin>', chunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 )', '#if 0 && ( NUM_DIR_LIGHTS > 0 )'))
-      .replace('#include <lights_fragment_maps>', chunk.lights_fragment_maps.replace('radiance += iblRadiance;', '#ifdef USE_LIGHTMAP\n iblRadiance *= clamp(dot(lightMapIrradiance, vec3(0.45)), 0.05, 1.0);\n#endif\n radiance += iblRadiance;'));
+      .replace('#include <lights_fragment_maps>', chunk.lights_fragment_maps.replace('radiance += iblRadiance;', '#ifdef USE_LIGHTMAP\n iblRadiance *= clamp(dot(lightMapIrradiance, vec3(0.45)), mix(0.05, 0.55, metalnessFactor), 1.0);\n#endif\n radiance += iblRadiance;'));
   };
   m.customProgramCacheKey = () => 'kamar'; return m;
 }

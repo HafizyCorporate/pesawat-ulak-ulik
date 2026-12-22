@@ -240,8 +240,30 @@ def paperplane(p, s, rot, col='f4f3ee'):
     M_ = Matrix.Translation(p) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Scale(s, 4); g = lambda *v: tuple(M_ @ Vector(v))
     for q in (-1, 1): sheet([[g(1, 0, 0), g(1, .001 * q, 0)], [g(-1, 0, 0), g(-1, .62 * q, .1)]], 'matte', col); sheet([[g(1, 0, 0), g(.98, 0, -.01)], [g(-1, .02 * q, 0), g(-1, .01 * q, -.3)]], 'matte', col)
 def pendant(x, y, z, Z, r, col, e='fff0d8'): tube([(x, y, z + r * .9), (x, y, Z)], .005, 'matte', '26323a', 6); lathe((x, y, z), [(r, 0), (r * .92, r * .35), (r * .45, r * .75), (r * .12, r * .95), (0, r * .96), (0, r * .9), (r * .4, r * .7), (r * .86, r * .33), (r * .96, 0)], 'gloss', col, seg=36); ball((x, y, z + r * .28), r * .3, 'emit', e, n=12)
+def hadap_luar(obs):
+    """balik pulau muka yang menghadap ke dalam (mis. profil bubut terbalik): bake mengambil cahaya dari sisi normal, jadi yang terbalik akan hitam"""
+    dep = bpy.context.evaluated_depsgraph_get(); n = 0
+    for o in obs:
+        if o.data.materials[0].name in ('glass', 'outside', 'emit') or o.type != 'MESH': continue
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); seen = set(); flip = []
+        for f0 in bm.faces:
+            if f0 in seen: continue
+            st = [f0]; seen.add(f0); isl = []
+            while st:
+                f = st.pop(); isl.append(f)
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g not in seen: seen.add(g); st.append(g)
+            vs = {v for f in isl for v in f.verts}; P = np.array([v.co[:] for v in vs]); ext = np.ptp(P, axis=0); c = Vector((P.min(0) + P.max(0)) / 2); box = float(np.prod(np.maximum(ext, 1e-9))); vol = 0
+            for f in isl:
+                q = [v.co - c for v in f.verts]; vol += sum(q[0].dot(q[i].cross(q[i + 1])) for i in range(1, len(q) - 1)) / 6
+            if vol < -.06 * box and min(ext) > 1e-4: flip += isl
+        if flip and len(flip) == len(bm.faces): n += 1; print('balik', o.data.materials[0].name, len(flip), 'dari', len(bm.faces), 'di', [round(x, 2) for x in (o.matrix_world @ c)], flush=True); bmesh.ops.reverse_faces(bm, faces=flip); bm.to_mesh(o.data); o.data.update()
+        bm.free()
+    log('hadap luar, objek dibalik', n)
 def finish(X, Y, Z, win, sun, sky, lamps, stand, cams, meta):
     """gabung, uv lightmap, cahaya, bake, ekspor. win = bukaan tempat matahari masuk; stand = (x, y, z, putar) dudukan pajangan"""
+    hadap_luar(objs)
     # ===== gabung =====
     nob = [o for o in objs if o.data.materials[0].name in ('glass', 'outside')]; bk = [o for o in objs if o not in nob]
     bpy.ops.object.select_all(action='DESELECT')
@@ -281,7 +303,9 @@ def finish(X, Y, Z, win, sun, sky, lamps, stand, cams, meta):
         for m in room.data.materials:
             nt = m.node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = im; u = nt.nodes.new('ShaderNodeUVMap'); u.uv_map = 'Lightmap'; nt.links.new(u.outputs[0], n.inputs[0]); nt.nodes.active = n
         bpy.ops.object.select_all(action='DESELECT'); room.select_set(True); bpy.context.view_layer.objects.active = room; room.data.uv_layers.active = room.data.uv_layers['Lightmap']
-        cy.samples = SPP; log('mulai bake'); bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=max(3, LM // 512), use_clear=True, target='IMAGE_TEXTURES'); a = np.empty(LM * LM * 4, np.float32); im.pixels.foreach_get(a); np.save(f'{OUT}/lm_raw.npy', a.reshape(LM, LM, 4)[::-1, :, :3].astype(np.float16)); log('bake selesai')
+        cy.samples = SPP
+        for m in room.data.materials: m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = 0   # logam tidak punya cahaya difus; tanpa ini lightmap-nya hitam
+        log('mulai bake'); bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=max(3, LM // 512), use_clear=True, target='IMAGE_TEXTURES'); a = np.empty(LM * LM * 4, np.float32); im.pixels.foreach_get(a); np.save(f'{OUT}/lm_raw.npy', a.reshape(LM, LM, 4)[::-1, :, :3].astype(np.float16)); log('bake selesai')
     # ===== ekspor =====
     for o in (room, emit): o.data.uv_layers.active = o.data.uv_layers['UVMap']
     for nme in mats.values():   # ekspor tanpa tekstur; tekstur dipasang di game
