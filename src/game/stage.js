@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'; 
 import { A } from './assets.js'; import { S } from './save.js';
 export const quality = () => { const q = S.set.quality; if (q !== 'auto') return q; const m = matchMedia('(pointer:coarse)').matches; return m ? ((navigator.deviceMemory || 6) <= 3 ? 'rendah' : 'sedang') : 'tinggi'; };
 // [pajanan, kekuatan pantulan, cahaya sekitar untuk pesawat] tiap arena
-const LOOK = { kamar: [1, 1, 1], mandi: [1, 1, 1.7], dapur: [1.18, 1.1, 2.3], keluarga: [1.15, 1.25, 1.7], garasi: [1.15, 1.15, 1.6] };
+const LOOK = { kamar: [1, 1, 1], mandi: [1, 1, 1.7], dapur: [1.18, 1.1, 2.3], keluarga: [1.55, 1.25, 2.3], garasi: [1.6, 1.15, 2.1] };
 export class Stage {
   constructor(canvas) {
     this.q = quality(); const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: this.q !== 'tinggi', powerPreference: 'high-performance' })); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = this.q !== 'rendah'; r.shadowMap.type = THREE.PCFShadowMap;
