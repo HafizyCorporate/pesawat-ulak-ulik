@@ -16,15 +16,15 @@ export class World {
   on(e, f) { (this.cb[e] ||= []).push(f); return this; }
   emit(e, d) { const l = this.cb[e]; if (l) for (const f of l) f(d); }
   findSpawns() {
-    const s = this.sdf, o = []; for (let x = -33; x <= 33; x += 11) for (let z = -26; z <= 26; z += 10.4) for (const y of [12, 18]) if (s.sample(x, y, z) > 3.4) o.push({ x, y, z });
+    const s = this.sdf, o = [], X = s.hx * 0.786, Z = s.hz * 0.765; for (let i = 0; i < 7; i++) for (let k = 0; k < 6; k++) for (const y of [12, 18]) { const x = X * (i / 3 - 1), z = Z * (k / 2.5 - 1); if (s.sample(x, y, z) > 3.4) o.push({ x, y, z }); }
     return o;
   }
   findPickups() {   // titik lapang yang rendah: memancing pemain terbang di antara mainan
-    const s = this.sdf; return [[-10, 5, -12], [18, 5, 10], [-18, 7, 14], [0, 20, 0]].map(([x, y, z]) => { while (s.sample(x, y, z) < 1.8 && y < 24) y += 0.7; return { x, y, z }; });
+    const s = this.sdf; return [[-0.24, 5, -0.35], [0.43, 5, 0.3], [-0.43, 7, 0.41], [0, 20, 0]].map(([a, y, b]) => { const x = a * s.hx, z = b * s.hz; while (s.sample(x, y, z) < 1.8 && y < s.H - 5) y += 0.7; return { x, y, z }; });
   }
   addPlane(o) {
     const j = JETS[o.jet] || JETS.elang, u = { gun: 1, missile: 0, flare: 0, armor: 0, engine: 0, ...o.up }, k = ENGINE[u.engine].k;
-    const p = { id: o.id, name: o.name, jet: o.jet, team: o.team ?? o.id, local: o.local !== false, bot: !!o.bot, acc: o.acc || {}, up: u, stealth: j.stealth || 1,
+    const p = { id: o.id, name: o.name, jet: o.jet, gunK: j.gunK || 1, auto: o.auto ?? 0, gt: null, gtB: 0, team: o.team ?? o.id, local: o.local !== false, bot: !!o.bot, acc: o.acc || {}, up: u, stealth: j.stealth || 1,
       speedN: j.speed * k, speedB: j.boost * k, turn: j.turn * (1 + (k - 1) * 0.6) * (o.turnK || 1), maxHp: Math.round(j.hp * ARMOR[u.armor].hp),
       gun: GUN[u.gun], msl: MISSILE[u.missile], flr: FLARE[u.flare], input: { x: 0, y: 0, boost: false, fire: false }, assist: o.assist ?? 0,
       kills: 0, deaths: 0, dealt: 0, dead: true, respawn: 0, x: 0, y: 15, z: 0, yaw: 0, pitch: 0, roll: 0, vy: 0, vp: 0, speed: 0 };
@@ -38,7 +38,7 @@ export class World {
       let bs = -1; for (const s of this.spawns) { let m = 60; for (const q of this.planes.values()) if (q !== p && !q.dead) m = Math.min(m, dist(s, q)); m += this.rng() * 8; if (m > bs) { bs = m; best = s; } }
       best = { ...best, yaw: Math.atan2(best.x, best.z) };
     }
-    Object.assign(p, { x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, roll: 0, vy: 0, vp: 0, speed: p.speedN, hp: p.maxHp, dead: false, respawn: 0, shield: 2, heat: 0, hot: false, gunCd: 0, energy: 1, ammoM: p.msl.n, ammoF: p.flr.n, relM: 0, relF: 0, lock: null, lockT: 0, locks: [], crashCd: 0, mslCd: 0, flrCd: 0, lastBy: null, lastT: -99 });
+    Object.assign(p, { x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, roll: 0, vy: 0, vp: 0, speed: p.speedN, hp: p.maxHp, dead: false, respawn: 0, shield: 2, heat: 0, hot: false, gunCd: 0, energy: 1, ammoM: p.msl.n, ammoF: p.flr.n, relM: 0, relF: 0, lock: null, lockT: 0, locks: [], gt: null, gtB: 0, crashCd: 0, mslCd: 0, flrCd: 0, lastBy: null, lastT: -99 });
     this.emit('spawn', { p });
   }
   step(dt) {
@@ -46,7 +46,7 @@ export class World {
     for (const p of this.planes.values()) {
       if (p.dead) { if (p.local && !this.over && (p.respawn -= dt) <= 0) this.spawn(p); continue; }
       if (p.local) this.fly(p, dt); else this.remote(p, dt);
-      this.weapons(p, dt);
+      if (p.auto) this.gunLock(p, dt); this.weapons(p, dt);
     }
     this.stepBullets(dt); this.stepMissiles(dt);
     for (const f of this.flares) { f.t -= dt; f.vy -= 3.5 * dt; const k = 1 - 1.6 * dt; f.vx *= k; f.vz *= k; f.x += f.vx * dt; f.y = Math.max(0.2, f.y + f.vy * dt); f.z += f.vz * dt; }
@@ -66,6 +66,9 @@ export class World {
         let r = g[0] * cy - g[2] * sy; if (Math.abs(r) + Math.abs(g[1]) < 0.25) r = p.dodge ||= this.rng() < 0.5 ? -1 : 1;
         ix = clamp(ix + r * w * 2.4, -1, 1); iy = clamp(iy + g[1] * w * 2.4, -1, 1);
       } else p.dodge = 0;
+    }
+    if (p.auto && p.gt && !p.bot) {   // auto lock: hidung ditarik pelan ke sasaran; tuas pemain tetap menang
+      const q = this.planes.get(p.gt); if (q) { const l = this.lead(p, q, BULLET_V), x = l.x - p.x, y = l.y - p.y, z = l.z - p.z, m = 0.62 * p.auto * (1 - 0.6 * Math.min(1, Math.hypot(i.x, i.y))); ix = clamp(ix - clamp(wrap(Math.atan2(-x, -z) - p.yaw) * 2.6, -m, m), -1, 1); iy = clamp(iy + clamp((Math.atan2(y, Math.hypot(x, z)) - p.pitch) * 2.8, -m, m), -1, 1); }
     }
     const a = 1 - Math.exp(-7 * dt); p.vy += (-ix * p.turn - p.vy) * a; p.vp += (iy * p.turn * 0.82 - p.vp) * a;
     p.yaw = wrap(p.yaw + p.vy * dt); p.pitch = clamp(p.pitch + p.vp * dt, -1.25, 1.25);
@@ -96,6 +99,12 @@ export class World {
     for (const q of this.enemies(p)) { const d = dist(p, q); if (d > range || skip?.includes(q.id)) continue; const c = ((q.x - p.x) * f.x + (q.y - p.y) * f.y + (q.z - p.z) * f.z) / d, a = Math.acos(clamp(c, -1, 1)); if (a > cone) continue; const s = a * 30 + d; if (s < bs) { bs = s; b = q; } }
     return b;
   }
+  /** auto lock kanon: kunci lawan yang terlihat di depan, tahan selama masih di depan dan tidak terhalang */
+  gunLock(p, dt) {
+    const F = fwd(p), R = 44, A = 0.3 + 0.18 * p.auto, sees = (q, a, r) => { const d = dist(p, q); return d < r && ((q.x - p.x) * F.x + (q.y - p.y) * F.y + (q.z - p.z) * F.z) / d > Math.cos(d < 7 ? a + 0.25 : a) && this.sdf.los(p, q); };
+    let q = p.gt && this.planes.get(p.gt); if (q && (q.dead || !sees(q, A * 1.3, R * 1.1))) { if (q.dead || (p.gtB += dt) > 0.3) { p.gt = null; q = null; } } else p.gtB = 0;
+    const n = this.aim(p, A, R); if (n && n !== q && this.sdf.los(p, n)) { const s = (k) => { const d = dist(p, k); return Math.acos(clamp(((k.x - p.x) * F.x + (k.y - p.y) * F.y + (k.z - p.z) * F.z) / d, -1, 1)) * 30 + d; }; if (!q || s(n) < s(q) - 9) { p.gt = n.id; p.gtB = 0; } }
+  }
   lead(p, q, v) { const d = dist(p, q), t = d / v, g = fwd(q); return { x: q.x + g.x * q.speed * t, y: q.y + g.y * q.speed * t, z: q.z + g.z * q.speed * t }; }
   weapons(p, dt) {
     p.gunCd -= dt; p.heat = Math.max(0, p.heat - p.gun.cool * dt * (p.input.fire && !p.hot ? 0.25 : 1)); if (p.hot && p.heat < 0.25) p.hot = false;
@@ -111,8 +120,8 @@ export class World {
     if (p.lockT >= 1) { p.locks.push(p.lock); if (m.multi > 1) { const r = this.aim(p, m.cone, m.range, p.locks); if (r && this.sdf.los(p, r)) p.locks.push(r.id); } }
   }
   shoot(p) {
-    const g = fwd(p); let x = g.x, y = g.y, z = g.z; const q = this.aim(p, p.bot ? 0.13 : 0.15, 36);
-    if (q) { const l = this.lead(p, q, BULLET_V), L = dist(p, l), k = p.bot ? 0.9 : 0.8; x += ((l.x - p.x) / L - x) * k; y += ((l.y - p.y) / L - y) * k; z += ((l.z - p.z) / L - z) * k; }
+    const g = fwd(p); let x = g.x, y = g.y, z = g.z; const T = p.auto && p.gt ? this.planes.get(p.gt) : null, q = T && !T.dead ? T : this.aim(p, p.bot ? 0.13 : 0.15, 36);
+    if (q) { const l = this.lead(p, q, BULLET_V), L = dist(p, l), k = T ? 0.8 + 0.18 * p.auto : p.bot ? 0.9 : 0.8; x += ((l.x - p.x) / L - x) * k; y += ((l.y - p.y) / L - y) * k; z += ((l.z - p.z) / L - z) * k; }
     const e = 0.011 + (p.aimErr || 0); x += (this.rng() - 0.5) * 2 * e; y += (this.rng() - 0.5) * 2 * e; z += (this.rng() - 0.5) * 2 * e; const l = Math.hypot(x, y, z);
     const b = { x: p.x + g.x * 0.8, y: p.y + g.y * 0.8, z: p.z + g.z * 0.8, dx: x / l, dy: y / l, dz: z / l, t: 0.62, o: p }; this.bullets.push(b); this.emit('shot', { p, b });
   }
@@ -124,7 +133,7 @@ export class World {
         for (const q of this.planes.values()) {
           if (q === b.o || q.dead || q.team === b.o.team) continue;
           const rx = q.x - b.x, ry = q.y - b.y, rz = q.z - b.z, k = clamp(rx * b.dx + ry * b.dy + rz * b.dz, 0, L), d = Math.hypot(rx - b.dx * k, ry - b.dy * k, rz - b.dz * k);
-          if (d < HIT_R) { alive = false; this.emit('hit', { q, by: b.o, x: b.x + b.dx * k, y: b.y + b.dy * k, z: b.z + b.dz * k }); if (b.o.local) this.deal(q, b.o.gun.dmg, b.o, 'kanon'); break; }
+          if (d < HIT_R) { alive = false; this.emit('hit', { q, by: b.o, x: b.x + b.dx * k, y: b.y + b.dy * k, z: b.z + b.dz * k }); if (b.o.local) this.deal(q, b.o.gun.dmg * b.o.gunK, b.o, 'kanon'); break; }
         }
         if (alive) { const f = s.cast(b.x, b.y, b.z, b.dx, b.dy, b.dz, L, 0.22); b.x += b.dx * f; b.y += b.dy * f; b.z += b.dz * f; if (f < L - 1e-6) { alive = false; this.emit('spark', { x: b.x, y: b.y, z: b.z, n: s.grad(b.x, b.y, b.z) }); } }
       }

@@ -1,12 +1,12 @@
-"""Bangun 4 jet + aksesoris -> GLB.  python build_jets.py <out_dir> [preview.png]
+"""Bangun 10 pesawat + aksesoris + kokpit -> GLB.  python build_jets.py <out_dir> [preview.png] [--only nama,nama|stores]
 Koordinat Blender: +Y hidung, +X kanan, +Z atas (glTF: hidung = -Z)."""
 import bpy, sys, os, json, math, numpy as np
 from mathutils import Vector
 from scipy.interpolate import PchipInterpolator
 from PIL import Image, ImageDraw
-OUT = sys.argv[1]; PREV = sys.argv[2] if len(sys.argv) > 2 else None
+OUT = sys.argv[1]; PREV = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].endswith('.png') else None; ONLY = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
 os.makedirs(OUT, exist_ok=True)
-MATS = ['skin', 'cockpit', 'metal', 'dark', 'glow', 'glass', 'pilot', 'white', 'frame', 'accent']
+MATS = ['skin', 'cockpit', 'metal', 'dark', 'glow', 'glass', 'pilot', 'white', 'frame', 'accent', 'screen']
 M = {n: i for i, n in enumerate(MATS)}
 
 class B:
@@ -95,6 +95,14 @@ class B:
         s.ell((0, ys + .02, zb + .22 * sc), (w * .48, .2, sc * .36), M['pilot']); s.ell((0, ys + .04, zb + .63 * sc), (w * .30, .21, sc * .23), M['white'])
         s.ell((0, ys + .12, zb + .63 * sc), (w * .25, .16, sc * .15), M['dark']); s.box((0, ys + .95, zb + .22 * sc), (w * .6, .28, sc * .2), M['cockpit'])
         s.box((0, ys + .78, zb + .55 * sc), (w * .2, .015, sc * .13), M['glass'])
+    def rod(s, p, q, r, mat, N=8, r2=None):
+        p, q = np.array(p, float), np.array(q, float); d = (q - p) / np.linalg.norm(q - p); u = np.cross(d, (0, 0, 1) if abs(d[2]) < .9 else (1, 0, 0)); u /= np.linalg.norm(u); v = np.cross(d, u); a = np.linspace(0, 2 * np.pi, N, endpoint=False)
+        s.grid([[c + (u * math.cos(t) + v * math.sin(t)) * k for t in a] for c, k in ((p, r), (q, r2 or r))], mat, cap0=True, cap1=True, flip=False)
+    def wheel(s, c, r, w, mat=None, hub=None):
+        a = np.linspace(0, 2 * np.pi, 22, endpoint=False); mat = M['dark'] if mat is None else mat
+        for m, pr in ((mat, [(-.5, .55), (-.5, .85), (-.3, 1), (.3, 1), (.5, .85), (.5, .55)]), (M['metal'] if hub is None else hub, [(-.42, .02), (-.42, .56), (.42, .56), (.42, .02)])): s.grid([[(c[0] + w * x, c[1] + r * k * math.cos(t), c[2] + r * k * math.sin(t)) for t in a] for x, k in pr], m, flip=False)
+    def pilot(s, y, z, k=1.):
+        s.ell((0, y, z), (.2 * k, .16 * k, .28 * k), M['pilot']); s.ell((0, y + .02, z + .36 * k), (.145 * k, .165 * k, .165 * k), M['accent']); s.ell((0, y + .11 * k, z + .37 * k), (.12 * k, .1 * k, .08 * k), M['dark'])
 
 def mesh(b, name):
     me = bpy.data.meshes.new(name); me.from_pydata(b.v, [], b.f); me.update()
@@ -173,6 +181,102 @@ def f22():
     both(s)
     return b, dict(len=18.9, muzzle=[[1.5, 3.0, .75]], nozzle=[[.74, -8.4, -.05, .4], [-.74, -8.4, -.05, .4]], tip=[6.75, -3.3, -.12], tipRail=0, pyl=[[2.9, -1.3, -.3], [4.0, -2.0, -.26], [5.1, -2.7, -.2]], belly=[0, -.6, -1.05], cheek=[1.62, 1.6, -1.02], cock=[0, 5.4, 1.15], fin=[3.05, -5.9, 2.6], nose=[.82, 6.6, .1])
 
+# ---- baling-baling & serang darat ----
+def p51():
+    b = B(); cp = (1.35, -1.35); ck = lambda c: M['cockpit'] if cp[1] + .7 < c[1] < cp[0] - .35 and c[2] > .5 and abs(c[0]) < .33 else M['accent'] if c[1] > 3.55 else 0
+    b.loft([(4.5, .37, .31, -.45, 2), (3.9, .43, .42, -.58, 2.2), (2.6, .48, .54, -.74, 2.4), (1.3, .5, .62, -.8, 2.3), (-.4, .5, .72, -.84, 2.2), (-2.0, .4, .52, -.72, 2.1), (-3.6, .23, .34, -.3, 2), (-4.95, .06, .2, .02, 2)], matf=ck, R=74)
+    b.rev([(.78, .01), (.7, .1), (.52, .2), (.28, .31), (0, .385)], (0, 4.52, -.07), M['accent'], N=26); b.canopy(*cp, .42, .6, 1.2, .36)
+    b.loft([(.5, .3, -.74, -1.16, 3), (-.4, .34, -.7, -1.24, 2.8), (-1.6, .3, -.6, -1.1, 2.5), (-2.9, .12, -.45, -.66, 2)], mouth=.7, R=26, N=28)
+    for i in range(6):
+        for q in (-1, 1): b.rod((q * .43, 3.75 - i * .24, .2), (q * .53, 3.62 - i * .24, .2), .055, M['dark'], r2=.05)
+    def s(q):
+        b.panel((q * .3, 2.0, -.55), (q * .3, -1.3, -.55), (q * 1.3, 1.45, -.46), (q * 1.3, -1.15, -.46), .15, thtip=.14); b.panel((q * 1.3, 1.45, -.46), (q * 1.3, -1.15, -.46), (q * 5.6, .62, -.08), (q * 5.6, -.72, -.08), .14, thtip=.1)
+        b.panel((q * .15, -3.35, .22), (q * .15, -4.75, .22), (q * 2.0, -3.75, .24), (q * 2.0, -4.6, .24), .09)
+        for k in range(3): b.rod((q * (1.95 + k * .18), .9, -.36 + k * .015), (q * (1.95 + k * .18), 1.62 - k * .08, -.36 + k * .015), .035, M['dark'])
+    both(s); b.panel((0, -2.2, .45), (0, -4.2, .3), (0, -3.6, .75), (0, -4.3, .75), .05, nrm=(1, 0, 0)); b.panel((0, -3.3, .3), (0, -5.0, .1), (0, -4.25, 1.75), (0, -5.05, 1.75), .09, nrm=(1, 0, 0))
+    return b, dict(len=9.9, prop=[[0, 4.72, -.07, 1.72]], blades=4, muzzle=[[2.1, 1.7, -.36], [-2.1, 1.7, -.36]], nozzle=[[0, -4.9, .1, .16]], tip=[5.62, -.1, -.08], tipRail=0, pyl=[[2.7, .2, -.5], [3.4, .1, -.42], [4.2, 0, -.34]], belly=[0, .6, -.86], cheek=[1.6, .2, -.62], cock=[0, .1, .95], fin=[0, -4.4, 1.3], nose=[.49, 2.6, -.1], cft=[.3, -.2, .42])
+def tucano():
+    b = B(); cp = (2.75, -1.75); ck = lambda c: M['cockpit'] if cp[1] + 1.1 < c[1] < cp[0] - .5 and c[2] > .5 and abs(c[0]) < .36 else 0
+    b.loft([(5.3, .3, .24, -.36, 2), (4.6, .38, .38, -.56, 2.1), (3.4, .46, .52, -.7, 2.2), (2.2, .5, .62, -.76, 2.3), (.4, .5, .72, -.78, 2.3), (-1.6, .48, .74, -.72, 2.2), (-3.2, .32, .5, -.46, 2.1), (-5.4, .1, .28, -.02, 2)], matf=ck, R=80)
+    b.rev([(.85, .01), (.76, .09), (.5, .2), (.22, .29), (0, .33)], (0, 5.3, -.06), M['frame'], N=26)
+    t = np.linspace(0, 1, 34); rows = []   # kanopi tandem dua undak
+    for u in t:
+        y = cp[0] + (cp[1] - cp[0]) * u; h = min(1, (u / .2) ** .6) * min(1, ((1 - u) / .3) ** .7); hh = .5 * h * (1 + .22 * (1 / (1 + math.exp(-(u - .46) * 22)))) + .012; a = np.linspace(0, np.pi, 17); ww = .43 * (.2 + .8 * h ** .6); rows.append(np.stack([ww * np.cos(a), np.full(17, y), .6 + hh * np.sin(a) ** .85], 1))
+    rows = np.array(rows); b.grid(rows, M['glass'], closed=False, flip=True)
+    for k in (7, 15, 25): b.grid((rows[k:k + 2] - [0, 0, .6]) * [1.015, 1, 1.02] + [0, 0, .6], M['frame'], closed=False, flip=True)
+    for sd in (0, -1): b.grid(np.stack([rows[:, sd] + [0, 0, -.05], rows[:, sd] + [np.sign(rows[9, sd, 0]) * .02, 0, .045]], 1), M['frame'], closed=False, flip=sd == 0)
+    b.pilot(1.25, .72); b.pilot(-.35, .84); b.box((0, 1.0, .85), (.2, .07, .3), M['cockpit']); b.box((0, -.62, .97), (.2, .07, .32), M['cockpit']); b.box((0, 1.85, .72), (.3, .22, .1), M['cockpit']); b.box((0, .3, .86), (.28, .2, .12), M['cockpit'])
+    for q in (-1, 1): b.rod((q * .36, 4.35, .02), (q * .52, 4.0, -.02), .1, M['dark'], N=12, r2=.09)
+    b.loft([(4.75, .2, -.5, -.76, 3), (3.8, .24, -.55, -.86, 3), (2.6, .1, -.6, -.76, 2)], mouth=.5, R=18, N=22)
+    def s(q):
+        b.panel((q * .35, 1.55, -.55), (q * .35, -1.05, -.55), (q * 5.5, .72, -.05), (q * 5.5, -.55, -.05), .14, thtip=.11); b.panel((q * .1, -4.0, .28), (q * .1, -5.35, .28), (q * 2.3, -4.45, .3), (q * 2.3, -5.25, .3), .09)
+        b.rod((q * 1.7, 1.0, -.42), (q * 1.7, 1.75, -.42), .04, M['dark']); b.rev([(.6, .02), (.4, .06), (-.6, .05), (-.7, .01)], (q * 5.52, .1, -.04), 0, N=10, cap0=True, cap1=True)
+    both(s); b.panel((0, -2.6, .62), (0, -5.0, .3), (0, -4.2, .85), (0, -5.1, .85), .05, nrm=(1, 0, 0)); b.panel((0, -3.95, .3), (0, -5.7, .1), (0, -5.0, 2.15), (0, -5.85, 2.15), .09, nrm=(1, 0, 0))
+    return b, dict(len=11.8, prop=[[0, 5.52, -.06, 1.35]], blades=5, muzzle=[[1.7, 1.8, -.42], [-1.7, 1.8, -.42]], nozzle=[[0, -5.4, .1, .16]], tip=[5.55, .1, -.05], tipRail=0, pyl=[[2.2, .2, -.5], [3.1, .1, -.42], [4.0, .05, -.34]], belly=[0, .4, -.8], cheek=[1.2, .4, -.62], cock=[0, 1.3, 1.0], fin=[0, -5.2, 1.6], nose=[.47, 3.2, 0], cft=[.3, -.4, .4])
+def biplane():
+    b = B(); ck = lambda c: M['cockpit'] if -.75 < c[1] < .1 and c[2] > .3 and abs(c[0]) < .27 else 0
+    b.loft([(2.35, .44, .44, -.48, 2), (1.8, .47, .5, -.52, 2.2), (.6, .45, .5, -.52, 2.6), (-.4, .4, .48, -.5, 2.6), (-2, .26, .32, -.32, 2.4), (-3.7, .06, .16, -.06, 2)], matf=ck, R=60)
+    b.rev([(.0, .3), (.06, .47), (0, .55), (-.2, .58), (-.75, .56), (-.8, .5)], (0, 2.75, 0), M['accent'], N=34); b.rev([(-.05, .5), (-.12, .02)], (0, 2.75, 0), M['dark'], N=30)
+    for i in range(9): a = i * 2 * math.pi / 9; b.rod((.14 * math.cos(a), 2.68, .14 * math.sin(a)), (.42 * math.cos(a), 2.68, .42 * math.sin(a)), .075, M['metal'], N=8, r2=.085)
+    b.rev([(.34, .01), (.3, .07), (.1, .12), (0, .13)], (0, 2.72, 0), M['metal'], N=18)
+    b.pilot(-.3, .52, .95); b.rev([(.05, .3), (0, .33), (-.05, .3)], (0, -.32, .47), M['cockpit'], N=4); b.grid([[(x, .22 - .1 * (1 - abs(x) * 2), .46) for x in np.linspace(-.24, .24, 7)], [(x * .8, .1 - .1 * (1 - abs(x) * 2), .76) for x in np.linspace(-.24, .24, 7)]], M['glass'], closed=False)
+    for q in (-1, 1): b.rod((q * .14, .1, .55), (q * .14, 1.35, .57), .035, M['dark'])
+    W = lambda y, z, sp, d: [b.panel((q * .0, y + .72, z), (q * .0, y - .68, z), (q * sp * .82, y + .72, z + d * .82), (q * sp * .82, y - .68, z + d * .82), .09) or b.panel((q * sp * .82, y + .72, z + d * .82), (q * sp * .82, y - .68, z + d * .82), (q * sp, y + .3, z + d), (q * sp, y - .62, z + d), .09, thtip=.05) for q in (-1, 1)]
+    W(1.05, 1.42, 4.35, .12); W(.45, -.42, 4.1, .3)
+    for q in (-1, 1):
+        for x in (1.35, 3.3): z0, z1 = -.42 + .3 * x / 4.1, 1.42 + .12 * x / 4.35; [b.rod((q * x, .45 + dy, z0), (q * x, 1.05 + dy, z1), .035, M['frame'], N=8) for dy in (.42, -.42)]
+        b.rod((q * 1.35, .9, -.3), (q * 3.3, 1.1, 1.5), .008, M['metal'], N=5); b.rod((q * 1.35, 1.1, 1.45), (q * 3.3, .9, -.18), .008, M['metal'], N=5); b.rod((q * .4, .9, -.42), (q * 1.35, 1.1, 1.45), .008, M['metal'], N=5)
+        [b.rod((q * .3, y, .42), (q * .52, y + .35, 1.42), .03, M['frame']) for y in (1.1, .3)]
+        b.rod((q * .3, 1.3, -.42), (q * .82, 1.15, -1.18), .035, M['frame']); b.rod((q * .3, .5, -.42), (q * .82, 1.05, -1.18), .035, M['frame']); b.wheel((q * .92, 1.1, -1.2), .36, .13, None, M['accent'])
+        b.panel((q * .05, -2.75, .14), (q * .05, -3.95, .14), (q * 1.35, -3.05, .16), (q * 1.35, -3.9, .16), .05)
+    b.rod((-.9, 1.1, -1.2), (.9, 1.1, -1.2), .03, M['metal']); b.panel((0, -2.9, .1), (0, -4.1, .05), (0, -3.5, .95), (0, -4.15, .8), .05, nrm=(1, 0, 0)); b.rod((0, -3.4, -.1), (0, -3.75, -.42), .035, M['metal'])
+    return b, dict(len=7.2, prop=[[0, 2.9, 0, 1.28]], blades=2, muzzle=[[.14, 1.45, .57], [-.14, 1.45, .57]], nozzle=[[0, -3.9, .05, .12]], tip=[4.36, .85, 1.52], tipRail=0, pyl=[[1.6, .35, -.42], [2.4, .35, -.36], [3.1, .35, -.3]], belly=[0, .2, -.54], cheek=[.75, .4, -.42], cock=[0, -.1, 1.05], fin=[0, -3.7, .65], nose=[.46, 1.4, 0], cft=[.2, -.8, .18])
+def a10():
+    b = B(); cp = (6.25, 3.0); ck = lambda c: M['cockpit'] if cp[1] + 1.1 < c[1] < cp[0] - .5 and c[2] > .5 and abs(c[0]) < .46 else 0
+    b.loft([(7.95, .18, .0, -.42, 2), (7.5, .42, .2, -.68, 2), (6.5, .6, .46, -.86, 2.2), (5, .7, .72, -.95, 2.4), (3, .74, .92, -.98, 2.6), (0, .74, .86, -.95, 2.7), (-3, .66, .8, -.72, 2.6), (-6, .4, .6, -.2, 2.4), (-8.2, .12, .4, .1, 2)], matf=ck, R=84); b.canopy(*cp, .62, .58, 1.62, .4)
+    b.rev([(1.0, .05), (.98, .14), (0, .16)], (.0, 7.45, -.5), M['metal'], N=20, cap0=True)
+    for i in range(7): a = i * 2 * math.pi / 7; b.rod((.09 * math.cos(a), 7.6, -.5 + .09 * math.sin(a)), (.09 * math.cos(a), 8.75, -.5 + .09 * math.sin(a)), .032, M['dark'], N=8)
+    def s(q):
+        b.panel((q * .5, 1.9, -.55), (q * .5, -1.35, -.55), (q * 3.4, 1.9, -.55), (q * 3.4, -1.35, -.55), .15); b.panel((q * 3.4, 1.9, -.55), (q * 3.4, -1.35, -.55), (q * 8.6, 1.0, .1), (q * 8.6, -1.1, .1), .14, thtip=.11); b.panel((q * 8.6, 1.0, .1), (q * 8.6, -1.1, .1), (q * 8.85, .5, -.3), (q * 8.85, -1.1, -.3), .1)
+        b.rev([(-.1, .62), (.05, .72), (-.1, .8), (-.8, .86), (-1.9, .82), (-2.9, .66)], (q * 1.42, -2.3, 1.45), 0, N=34); b.rev([(-.1, .62), (-.6, .6), (-.62, .2), (-.25, .02)], (q * 1.42, -2.3, 1.45), M['dark'], N=30); b.rev([(-2.9, .66), (-2.95, .6), (-2.4, .56), (-2.42, .3)], (q * 1.42, -2.3, 1.45), M['metal'], N=30); b.rev([(-2.0, .42), (-3.2, .26), (-3.22, .02)], (q * 1.42, -2.3, 1.45), M['glow'], N=24)
+        b.panel((q * .5, -2.6, .75), (q * .5, -4.6, .75), (q * 1.0, -2.7, 1.2), (q * 1.0, -4.6, 1.2), .2, nrm=(-q * .7, 0, .7))
+        b.loft([(1.9, .1, -.5, -.9, 2.4), (1.2, .3, -.45, -1.12, 2.6), (-.6, .32, -.45, -1.15, 2.6), (-2.2, .08, -.5, -.8, 2.2)], cx=q * 2.7, R=20, N=22); b.wheel((q * 2.7, .5, -1.1), .34, .2)
+        b.panel((q * .1, -6.6, .3), (q * .1, -8.3, .3), (q * 2.85, -6.6, .3), (q * 2.85, -8.3, .3), .1); b.panel((q * 2.88, -5.9, .2), (q * 2.88, -8.2, .2), (q * 2.88, -6.8, 2.35), (q * 2.88, -8.35, 2.35), .08, nrm=(1, 0, 0)); b.panel((q * 2.88, -6.0, .22), (q * 2.88, -8.2, .22), (q * 2.88, -6.7, -.5), (q * 2.88, -8.1, -.5), .08, nrm=(1, 0, 0))
+    both(s)
+    return b, dict(len=16.4, muzzle=[[0, 8.9, -.5]], nozzle=[[1.42, -5.4, 1.45, .3], [-1.42, -5.4, 1.45, .3]], tip=[8.85, -.4, -.1], tipRail=0, pyl=[[3.7, .1, -.75], [5.0, .1, -.56], [6.4, .1, -.38]], belly=[0, .2, -1.0], cheek=[1.6, .3, -.74], cock=[0, 4.6, 1.2], fin=[2.9, -7.6, 1.6], nose=[.7, 5.0, 0], cft=[.36, -.8, .5])
+def p38():
+    b = B(); cp = (1.6, -.95); ck = lambda c: M['cockpit'] if cp[1] + .7 < c[1] < cp[0] - .3 and c[2] > .4 and abs(c[0]) < .36 else 0
+    b.loft([(4.0, .04, -.1, -.2, 2), (3.6, .26, .14, -.42, 2), (2.6, .46, .4, -.62, 2.1), (1.2, .52, .55, -.7, 2.2), (-.4, .5, .6, -.62, 2.2), (-1.8, .3, .34, -.34, 2), (-2.5, .05, .06, -.06, 2)], matf=ck, R=60); b.canopy(*cp, .46, .52, 1.22, .42)
+    for x, z in ((-.12, -.02), (.12, -.02), (-.05, .1), (.05, .1)): b.rod((x, 3.4, z - .1), (x, 4.35, z - .1), .032, M['dark'])
+    def s(q):
+        X = 2.45; b.loft([(3.3, .33, .26, -.42, 2), (2.7, .4, .36, -.56, 2.1), (1.2, .44, .4, -.62, 2.3), (-.8, .38, .4, -.5, 2.2), (-2.4, .3, .26, -.3, 2.1), (-5.6, .12, .2, -.1, 2)], cx=q * X, R=52, N=30, matf=lambda c: M['accent'] if c[1] > 2.95 else 0)
+        b.rev([(.7, .01), (.6, .11), (.35, .24), (0, .34)], (q * X, 3.32, -.08), M['accent'], N=24)
+        for d in (-1, 1): b.loft([(-1.0, .1, .16, -.26, 3), (-1.6, .17, .2, -.32, 3), (-2.8, .05, .1, -.16, 2)], cx=q * X + d * .4, mouth=.4, R=14, N=18)
+        b.ell((q * X, .2, .42), (.17, .26, .08), M['metal'])
+        b.panel((q * .3, 1.3, -.12), (q * .3, -1.35, -.12), (q * X, 1.2, -.1), (q * X, -1.2, -.1), .15); b.panel((q * X, 1.2, -.1), (q * X, -1.2, -.1), (q * 7.7, .3, .3), (q * 7.7, -.6, .3), .14, thtip=.1)
+        b.panel((0, -4.7, .12), (0, -5.75, .12), (q * X, -4.7, .12), (q * X, -5.75, .12), .08); b.panel((q * X, -4.75, .12), (q * X, -5.75, .12), (q * (X + .95), -4.95, .12), (q * (X + .95), -5.65, .12), .08)
+        b.panel((q * X, -4.4, .1), (q * X, -5.9, .1), (q * X, -4.95, 1.15), (q * X, -5.85, 1.0), .08, nrm=(1, 0, 0)); b.panel((q * X, -4.4, .1), (q * X, -5.9, .1), (q * X, -4.95, -.75), (q * X, -5.8, -.65), .08, nrm=(1, 0, 0))
+    both(s)
+    return b, dict(len=10.6, prop=[[2.45, 3.5, -.08, 1.62], [-2.45, 3.5, -.08, 1.62]], blades=3, muzzle=[[.1, 4.4, -.05], [-.1, 4.4, -.05]], nozzle=[[2.45, -5.7, .05, .14], [-2.45, -5.7, .05, .14]], tip=[7.7, -.1, .3], tipRail=0, pyl=[[1.35, .2, -.36], [3.6, .1, -.24], [4.7, 0, -.16]], belly=[0, .2, -.7], cheek=[.95, .3, -.36], cock=[0, .4, .95], fin=[2.45, -5.4, .7], nose=[.44, 2.6, -.1], cft=[.26, -.5, .35])
+def apache():
+    b = B(); b.loft([(6.6, .2, .0, -.5, 2.4), (6.2, .34, .12, -.62, 2.8), (5.2, .44, .24, -.78, 3), (3.6, .5, .5, -.9, 3), (1.6, .56, .95, -.95, 3), (0, .62, 1.0, -.95, 3), (-1.8, .56, .92, -.7, 2.8), (-3.4, .32, .7, -.1, 2.4), (-6.4, .2, .5, .06, 2.2), (-7.6, .14, .5, .2, 2)], R=80, matf=lambda c: M['cockpit'] if 1.9 < c[1] < 5.0 and c[2] > .2 and abs(c[0]) < .36 else 0)
+    # kanopi bersegi dua undak
+    P = [(5.55, .05, .22), (5.05, .52, .3), (4.05, .78, .4), (3.7, .8, .42), (3.35, 1.16, .44), (2.3, 1.34, .46), (1.6, 1.02, .4)]; base = [.16, .22, .36, .42, .5, .72, .92]
+    rows = [[(w * 1.12, y, zb), (w * 1.1, y, zb + (z - zb) * .55), (w * .62, y, z), (-w * .62, y, z), (-w * 1.1, y, zb + (z - zb) * .55), (-w * 1.12, y, zb)] for (y, z, w), zb in zip(P, base)]; b.grid(rows, M['glass'], closed=False, flip=True)
+    for r in rows: [b.rod(r[i], r[i + 1], .022, M['frame'], N=6) for i in range(5)]
+    for i in range(6): [b.rod(rows[i][j], rows[i + 1][j], .022, M['frame'], N=6) for j in range(6)]
+    b.pilot(4.2, .3, .95); b.pilot(2.55, .72, .95); b.box((0, 3.95, .4), (.2, .06, .28), M['cockpit']); b.box((0, 2.25, .85), (.2, .06, .3), M['cockpit'])
+    b.rev([(.34, .06), (.3, .2), (0, .24), (-.3, .2)], (0, 6.75, -.28), M['frame'], N=18, cap0=True, cap1=True); b.ell((0, 7.0, -.3), (.13, .1, .13), M['glass']); b.ell((0, 6.55, .06), (.16, .2, .14), M['frame'])
+    b.box((0, 4.3, -1.0), (.14, .3, .14), M['frame']); b.rod((0, 4.4, -1.08), (0, 6.15, -1.08), .045, M['dark']); b.rod((0, 5.95, -1.08), (0, 6.2, -1.08), .07, M['dark'])
+    b.loft([(1.2, .2, 1.45, .9, 3), (.4, .34, 1.62, .9, 3), (-1, .32, 1.55, .85, 3), (-2.4, .1, 1.05, .8, 2)], R=18, N=22); b.rod((0, -.1, 1.5), (0, -.1, 2.1), .11, M['metal'], N=14); b.rev([(.2, .02), (.16, .3), (-.16, .3), (-.2, .02)], (0, -.1, 2.02), M['metal'], N=16)
+    def s(q):
+        b.loft([(1.7, .2, .9, .34, 3.2), (.9, .34, 1.0, .22, 3.2), (-.8, .34, .95, .2, 3), (-2.0, .24, .85, .34, 2.6)], cx=q * .92, mouth=.5, R=24, N=26); b.rev([(0, .25), (-.35, .24), (-.36, .03)], (q * .95, -1.95, .6), M['dark'], N=18)
+        b.panel((q * .5, .9, -.2), (q * .5, -.45, -.2), (q * 2.7, .75, -.3), (q * 2.7, -.35, -.3), .14); b.panel((q * .1, -6.6, .28), (q * .1, -7.5, .28), (q * 1.6, -6.7, .28), (q * 1.6, -7.5, .28), .08)
+        b.rod((q * .5, 1.9, -.7), (q * 1.0, 1.75, -1.55), .07, 0); b.rod((q * .55, .9, -.6), (q * 1.0, 1.7, -1.5), .05, 0); b.wheel((q * 1.1, 1.72, -1.62), .36, .2)
+        b.loft([(4.6, .06, -.2, -.6, 3), (4.0, .16, -.12, -.72, 3.4), (1.6, .18, -.05, -.75, 3.4), (.9, .04, -.2, -.5, 2.4)], cx=q * .55, R=20, N=20)
+    both(s); b.panel((0, -6.4, .4), (0, -7.8, .3), (0, -7.6, 2.3), (0, -8.35, 2.3), .12, nrm=(1, 0, 0)); b.rod((0, -7.2, .2), (0, -7.6, -.45), .045, M['frame']); b.wheel((0, -7.65, -.5), .2, .1); b.rod((0, -7.75, 1.75), (-.32, -7.75, 1.75), .07, M['metal'])
+    return b, dict(len=15.2, rotor=[[0, -.1, 2.14, 5.7]], trotor=[[-.34, -7.75, 1.75, 1.15]], blades=4, muzzle=[[0, 6.3, -1.08]], nozzle=[[.95, -2.2, .6, .18], [-.95, -2.2, .6, .18]], tip=[2.75, .2, -.3], tipRail=1, pyl=[[1.45, .1, -.42], [2.2, .1, -.46]], belly=[0, .2, -.98], cheek=[.95, 2.6, -.7], cock=[0, 3.6, .95], fin=[0, -7.6, 1.5], nose=[.52, 3.2, -.1], cft=[.4, -2.2, .72])
+
 # ================= AKSESORIS =================
 def fins4(b, y, r, sp, ch, mat, sweep=.5, rot=45, x=0, z=0):
     for k in range(4):
@@ -203,6 +307,107 @@ def st_flare():
     return b
 def st_cft():   # tangki konformal
     b = B(); b.loft([(2.4, .04, .02, -.05, 2), (1.6, .3, .2, -.12, 2.1), (0, .42, .3, -.15, 2.3), (-2, .4, .26, -.15, 2.3), (-3.2, .1, .02, -.08, 2)], N=22, R=30); return b
+
+def st_rocket():   # tabung roket
+    b = B(); b.rev([(1.0, .2), (.96, .215), (-.95, .215), (-1.0, .19)], (0, 0, -.3), 0, N=26, cap1=M['dark']); b.rev([(1.0, .2), (.985, .02)], (0, 0, -.3), M['frame'], N=26); b.box((0, 0, -.06), (.05, .5, .06), 0)
+    for i in range(7): a = i * math.pi / 3; r = .125 if i < 6 else 0; b.rev([(1.0, .042), (.9, .04)], (r * math.cos(a), .01, -.3 + r * math.sin(a)), M['metal'], N=12, flip=True); b.rev([(1.02, .004), (.93, .033)], (r * math.cos(a), .0, -.3 + r * math.sin(a)), M['accent'], N=10)
+    return b
+def st_bomb():
+    b = B(); b.rev(og(2.0, .165, .8, .7, 14), (0, 0, -.26), M['frame'], N=24, cap1=True); fins4(b, -.62, .1, .16, .36, M['frame'], .4, 45, 0, -.26); b.rev([(.55, .168), (.5, .168)], (0, 0, -.26), M['accent'], N=24); b.box((0, 0, -.06), (.04, .4, .06), 0); return b
+def st_gun():   # kanon tempel
+    b = B(); b.rev([(1.3, .1), (1.25, .15), (.6, .2), (-.9, .2), (-1.4, .1)], (0, 0, -.3), 0, N=22, cap0=M['dark'], cap1=True); b.box((0, 0, -.06), (.05, .6, .06), 0)
+    for i in range(3): a = i * 2.094; b.rod((.05 * math.cos(a), 1.25, -.3 + .05 * math.sin(a)), (.05 * math.cos(a), 1.85, -.3 + .05 * math.sin(a)), .026, M['dark'])
+    return b
+def st_lamp():   # lampu sorot tempel
+    b = B(); b.rev([(.5, .16), (.4, .19), (0, .16), (-.5, .05)], (0, 0, -.24), M['frame'], N=20, cap1=True); b.rev([(.49, .155), (.47, .01)], (0, 0, -.24), M['glow'], N=20); b.box((0, 0, -.05), (.04, .2, .05), 0); return b
+
+# ================= KOKPIT (mata pilot di titik nol, satuan meter) =================
+def rbox(b, c, h, mat, r=.01, T=None):
+    """kotak bersudut bulat (superelips) - panjang di sumbu y; T = putar terhadap x"""
+    a = np.linspace(0, 2 * np.pi, 20, endpoint=False) + np.pi / 20; e = lambda q: np.sign(q) * np.abs(q) ** .22; rows = []
+    for y, k in ((-1, .0), (-1, 1 - r / min(h[0], h[2])), (-1 + r / h[1], 1), (1 - r / h[1], 1), (1, 1 - r / min(h[0], h[2])), (1, .0)): rows.append(np.stack([h[0] * k * e(np.cos(a)), np.full(20, y * h[1]), h[2] * k * e(np.sin(a))], 1))
+    P = np.array(rows)
+    if T: ca, sa = math.cos(T), math.sin(T); P = np.stack([P[..., 0], P[..., 1] * ca - P[..., 2] * sa, P[..., 1] * sa + P[..., 2] * ca], -1)
+    b.grid(P + np.array(c), mat, flip=False)
+def scr(b, c, w, h, tilt, cell, round_=False, sub=(0, 0, 1, 1)):
+    """layar / jam: muka menghadap pilot (-y), miring tilt; cell = petak kanvas 3x2"""
+    u = np.array([1., 0, 0]); v = np.array([0, math.sin(tilt), math.cos(tilt)]); c = np.array(c, float); o = len(b.v); n = 28 if round_ else 4
+    P = [(math.cos(t), math.sin(t)) for t in np.linspace(0, 2 * np.pi, n, endpoint=False)] if round_ else [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    b.v += [tuple(c + u * x * w + v * y * h) for x, y in P]; b.f.append(list(range(o, o + n))); b.m.append(M['screen']); cx, cy = cell % 3, cell // 3; b.uv = getattr(b, 'uv', {}); b.uv[len(b.f) - 1] = [((cx + sub[0] + (x * .5 + .5) * (sub[2] - sub[0])) / 3, 1 - (cy + 1 - sub[1] - (y * .5 + .5) * (sub[3] - sub[1])) / 2) for x, y in P]
+def arch(b, y, w, z0, h, r, mat, rake=0., n=26, p=.8):
+    a = np.linspace(0, np.pi, n); P = [np.array((w * math.cos(t), y - rake * math.sin(t), z0 + h * math.sin(t) ** p)) for t in a]; rows = []
+    for i, q in enumerate(P):
+        d = P[min(i + 1, n - 1)] - P[max(i - 1, 0)]; d /= np.linalg.norm(d); s_ = np.array([0, 1., 0]); k = np.cross(d, s_); rows.append([q + s_ * math.cos(t) * r * 1.5 + k * math.sin(t) * r for t in np.linspace(0, 2 * np.pi, 8, endpoint=False)])
+    b.grid(rows, mat, cap0=True, cap1=True)
+def konsol(b, seed):
+    r = np.random.default_rng(seed); C, D, Mt, A, W = M['cockpit'], M['dark'], M['metal'], M['accent'], M['white']
+    for q in (-1, 1):
+        rbox(b, (q * .39, .2, -.56), (.105, .5, .1), C, .012); rbox(b, (q * .5, .2, -.36), (.02, .62, .16), C, .01)
+        for y in np.arange(-.05, .6, .092):
+            rbox(b, (q * .39, y, -.458), (.092, .04, .006), D, .003)
+            for x in np.linspace(-.066, .066, 4):
+                k = r.integers(0, 4); p = (q * .39 + x, y + r.uniform(-.014, .014))
+                if k == 0: b.rod((*p, -.455), (*p, -.432), .011, C, 12, .009); b.rod((*p, -.432), (*p, -.4305), .006, W, 8)
+                elif k == 1: b.rod((*p, -.455), (p[0], p[1] + .008, -.428), .0035, Mt, 7, .0045)
+                elif k == 2: rbox(b, (*p, -.449), (.010, .010, .005), [A, W, C][int(r.integers(0, 3))], .002)
+                else: b.rod((*p, -.455), (*p, -.440), .013, Mt, 12, .011)
+    rbox(b, (0, .02, -.66), (.2, .24, .08), C, .03); b.grid([[(x, .76, z) for x in (-.6, .6)] for z in (-1, -.215)], D, closed=False); b.grid([[(x, y, -.72) for x in (-.6, .6)] for y in (-.4, .8)], D, closed=False)
+def tongkat(b, x, y, thr=True):
+    C, D, A, Mt = M['cockpit'], M['dark'], M['accent'], M['metal']
+    b.rod((x, y + .05, -.62), (x, y, -.42), .012, Mt, 10); b.rev([(-.03, .03), (0, .034), (.03, .02)], (x, y + .05, -.6), D, N=14)
+    for a, z, r_ in ((0, -.44, .019), (.004, -.41, .022), (.008, -.375, .02), (.014, -.345, .023), (.02, -.322, .025)): b.ell((x, y + a, z), (r_, r_ * 1.15, .026), D, 9)
+    b.rod((x + .01, y - .004, -.31), (x + .012, y - .012, -.297), .006, A, 8); b.rod((x - .012, y - .002, -.31), (x - .014, y - .008, -.299), .005, M['white'], 8); rbox(b, (x, y + .05, -.355), (.006, .006, .014), A, .002)
+    if thr:
+        for q in (-.028, .028): rbox(b, (-.36 + q, .24, -.41), (.02, .035, .028), D, .012); b.rod((-.36 + q, .24, -.47), (-.36 + q, .24, -.42), .008, Mt, 8)
+def kok_jet(heli=False):
+    b = B(); C, D, F, Mt, G, A, W = M['cockpit'], M['dark'], M['frame'], M['metal'], M['glass'], M['accent'], M['white']; ti = .30
+    rbox(b, (0, .69, -.40), (.36, .05, .2), C, .02, -ti)   # papan utama
+    f = lambda z: .628 + (z + .40) * math.tan(ti)   # muka papan pada tinggi z
+    for x, z, w, c in ((-.235, -.35, .088, 0), (.235, -.35, .088, 1), (0, -.44, .078, 2)):
+        rbox(b, (x, f(z) + .004, z), (w + .02, .014, w + .02), D, .006, -ti); scr(b, (x, f(z) - .013, z), w, w, ti, c)
+        for i in range(5):
+            u = (-.8 + .4 * i) * w
+            for dx, dz in ((u, w + .011), (u, -w - .011), (w + .011, u), (-w - .011, u)): rbox(b, (x + dx, f(z + dz) - .012, z + dz), (.0065, .005, .0045) if abs(dz) > abs(dx) else (.0045, .005, .0065), C, .002)
+    rbox(b, (0, f(-.27) + .0, -.275), (.082, .02, .062), D, .008, -ti); scr(b, (0, f(-.25) - .022, -.237), .066, .018, ti, 3, sub=(0, .72, 1, 1))
+    for i in range(12): x, z = -.05 + (i % 4) * .0333, -.272 - (i // 4) * .023; rbox(b, (x, f(z) - .021, z), (.0125, .005, .0085), [C, C, C, A][i % 4] if i // 4 == 2 else C, .002)
+    for i, (x, z) in enumerate(((-.115, -.255), (.115, -.255), (-.115, -.5), (.115, -.5))): b.rod((x, f(z) - .004, z), (x, f(z) - .024, z), .011, C, 12, .009)
+    # tudung silau
+    n = 25; X = np.linspace(-1, 1, n); top = lambda x, y: -.155 + .035 * (1 - x * x) - .02 * max(0, y - .6)
+    b.grid([[(x * .43, y - .05 * abs(x) ** 3, top(x, y) + dz) for x in X] for y, dz in ((.60, -.035), (.585, -.018), (.60, .0), (.68, .008), (.82, .0), (.98, -.04), (1.1, -.12))], C, closed=False, flip=False); b.grid([[(x * .43, .60 - .05 * abs(x) ** 3 + k * .12, top(x, .6) - .035 - k * .02) for x in X] for k in (0, 1)], D, closed=False, flip=False)
+    # HUD
+    rbox(b, (0, .70, -.115), (.085, .09, .03), D, .012); b.grid([[(x, .72, -.07 + .0) for x in (-.07, .07)], [(x, .82, .085) for x in (-.07, .07)]], G, closed=False)
+    for q in (-1, 1): b.rod((q * .073, .715, -.09), (q * .073, .82, .088), .0045, F, 8)
+    b.rod((-.073, .82, .088), (.073, .82, .088), .003, F, 8)
+    konsol(b, 3); tongkat(b, 0 if heli else .0, .3)
+    if heli:
+        for x in (-.52, .52):
+            b.rod((x, 1.0, -.26), (x * .82, .72, .44), .017, F, 8); b.rod((x * .82, .72, .44), (x * .82, -.4, .5), .02, F, 8); b.rod((x, 1.0, -.26), (x, -.4, -.2), .025, F, 8); b.rod((x, .1, -.22), (x * .82, .05, .48), .017, F, 8)
+        b.rod((-.43, .72, .44), (.43, .72, .44), .02, F, 8); b.rod((-.43, .1, .49), (.43, .1, .49), .02, F, 8); b.rod((-.52, 1.0, -.26), (.52, 1.0, -.26), .02, F, 8)
+        rbox(b, (.0, .76, .37), (.05, .015, .02), D, .006)
+    else:
+        arch(b, .74, .52, -.2, .60, .017, F, .16); arch(b, .72, .5, -.2, .585, .006, D, .16)
+        for q in (-1, 1): b.grid([[(q * .52, y, -.2), (q * .5, y, -.17), (q * .47, y, -.2), (q * .47, y, -.26)] for y in (.95, .3, -.4)], F, closed=False, flip=q < 0)
+        for q in (-1, 1): rbox(b, (q * .30, .70, .285), (.05, .012, .032), D, .01); b.grid([[(q * .30 - .043, .687, .26), (q * .30 + .043, .687, .26)], [(q * .30 - .043, .687, .31), (q * .30 + .043, .687, .31)]], Mt, closed=False)
+    return b
+def kok_prop():
+    b = B(); C, D, F, Mt, G, A, W = M['cockpit'], M['dark'], M['frame'], M['metal'], M['glass'], M['accent'], M['white']; ti = .16
+    rbox(b, (0, .66, -.38), (.37, .035, .2), C, .03, -ti); f = lambda z: .622 + (z + .38) * math.tan(ti)
+    for i in range(6):
+        x, z = (i % 3 - 1) * .165, (-.285, -.45)[i // 3]; y = f(z); b.rev([(.0, .078), (-.012, .078), (-.016, .072), (-.004, .068)], (x, y, z), Mt if i % 2 == 0 else F, N=30); scr(b, (x, y - .005, z), .069, .069, ti, i, True)
+        [b.rod((x + .083 * math.cos(a), y - .001, z + .083 * math.sin(a)), (x + .083 * math.cos(a), y - .006, z + .083 * math.sin(a)), .0045, Mt, 6) for a in np.arange(.785, 6, 1.571)]
+    for x, z in ((-.29, -.3), (.29, -.3), (-.29, -.38), (.29, -.38), (-.29, -.46), (.29, -.46)): b.rod((x, f(z), z), (x, f(z) - .02, z), .013, [A, Mt, W][int(abs(z * 100)) % 3], 12, .011)
+    n = 21; X = np.linspace(-1, 1, n); b.grid([[(x * .41, y, -.15 - .035 * x * x + dz) for x in X] for y, dz in ((.56, -.03), (.545, -.015), (.56, 0), (.66, .006), (.8, -.01))], D, closed=False, flip=False)
+    # hidung mesin
+    b.grid([[(x, y, z) for x, z in [(w * math.cos(t), zt - h + h * math.sin(t) ** .8) for t in np.linspace(0, np.pi, 25)]] for y, w, zt, h in ((.78, .46, -.16, .32), (1.4, .44, -.18, .34), (2.3, .40, -.24, .36), (2.9, .34, -.30, .34), (3.0, .3, -.34, .3))], 0, closed=False, flip=True)
+    for q in (-1, 1):
+        for i in range(6): b.rod((q * .43, 1.5 + i * .2, -.31), (q * .50, 1.42 + i * .2, -.31), .035, D, 8)
+    # bidikan reflektor
+    rbox(b, (0, .6, -.115), (.04, .05, .03), D, .012); b.rod((0, .6, -.085), (0, .6, -.072), .03, Mt, 18); b.grid([[(x, .59, -.06) for x in (-.05, .05)], [(x, .67, .055) for x in (-.05, .05)]], G, closed=False)
+    for q in (-1, 1): b.rod((q * .052, .585, -.07), (q * .052, .67, .058), .0035, Mt, 8)
+    b.rod((0, 2.75, -.25), (0, 2.75, -.215), .006, A, 8, .004)
+    konsol(b, 8); tongkat(b, 0, .3); arch(b, .80, .47, -.2, .50, .016, F, .22); arch(b, .16, .5, -.2, .66, .015, F, 0)
+    for q in (-1, 1): b.rod((q * .24, .82, -.15), (q * .19, .60, .27), .011, F, 8); b.grid([[(q * .52, y, -.22), (q * .5, y, -.19), (q * .47, y, -.22), (q * .47, y, -.28)] for y in (.95, .3, -.4)], F, closed=False, flip=q < 0)
+    return b
 
 # ================= TEKSTUR PANEL =================
 def skin_tex(name, L, hs, seed, extra):
@@ -272,17 +477,37 @@ ctl = {  # garis flap, aileron, kemudi
  'rajawali': [(k, l) for k in (0, 1) for l in ([(2.6, -4.2), (5.6, -4.3), (5.6, -5.6)], [(5.6, -4.3), (7.2, -4.4)], [(2.6, 1.0), (7.3, -3.2)])] + [(2, [(2.3, -7.6), (5.8, -8.55)])],
  'garuda': [(k, l) for k in (0, 1) for l in ([(1.5, -4.8), (5.1, -5.05)], [(3.2, -4.9), (3.2, -5.8)], [(1.4, .55), (5.1, -4.3)])] + [(2, [(2.2, -5.7), (5.0, -6.2)])],
  'siluman': [(k, l) for k in (0, 1) for l in ([(2.3, -4.1), (4.2, -3.9), (6.6, -3.5)], [(4.2, -3.9), (4.2, -4.9)], [(2.3, 1.2), (6.7, -2.9)])] + [(2, [(1.6, -6.2), (4.3, -6.2)])]}
-info = {}; objs = []
-for i, (nm, fn, hs, zl, zh, T) in enumerate([('elang', f16, 5, -1.5, 3.6, 1.35), ('rajawali', su35, 7.6, -2, 4.3, 1.68), ('garuda', rafale, 5.5, -1.2, 4, 1.4), ('siluman', f22, 6.9, -1.2, 3.5, 1.6)]):
+ctl.update(cocor=[(k, l) for k in (0, 1) for l in ([(1.2, -.55), (3.1, -.45), (3.1, -1.0)], [(3.1, -.4), (5.4, -.4)])] + [(2, [(.6, -4.55), (2.2, -4.6)])], tukan=[(k, l) for k in (0, 1) for l in ([(1, -.55), (3, -.4), (3, -.9)], [(3, -.35), (5.3, -.25)])], capung=[(k, [(x, 1.7), (x, .4)]) for k in (0, 1) for x in np.arange(.5, 4.2, .45)], badak=[(k, l) for k in (0, 1) for l in ([(1, -.6), (4.6, -.6), (4.6, -1.3)], [(4.7, -.5), (8.4, -.4)])], kilat=[(k, l) for k in (0, 1) for l in ([(3, -.7), (4.8, -.6), (4.8, -1)], [(4.9, -.5), (7.5, -.25)])], belalang=[])
+info = json.load(open(f'{OUT}/jets.json')) if ONLY and os.path.exists(f'{OUT}/jets.json') else {}; objs = []
+for i, (nm, fn, hs, zl, zh, T) in enumerate([('elang', f16, 5, -1.5, 3.6, 1.35), ('rajawali', su35, 7.6, -2, 4.3, 1.68), ('garuda', rafale, 5.5, -1.2, 4, 1.4), ('siluman', f22, 6.9, -1.2, 3.5, 1.6), ('cocor', p51, 5.7, -1.4, 1.9, 1.2), ('tukan', tucano, 5.7, -1, 2.3, 1.28), ('capung', biplane, 4.5, -1.7, 1.7, 1.0), ('badak', a10, 9, -1.6, 2.6, 1.5), ('kilat', p38, 7.8, -1, 1.4, 1.22), ('belalang', apache, 3, -2.1, 2.5, 1.42)]):
+    if ONLY and nm not in ONLY: continue
     b, inf = fn(); o = mesh(b, nm); L = inf['len'] + .1; set_uv(o, L, hs, zl, zh); ao(o, 2.2); k = T / inf['len']
-    skin_tex(nm, L, hs, 40 + i * 7, ctl[nm]); o.scale = (k,) * 3; export(o, f'{OUT}/{nm}.glb'); o.scale = (1, 1, 1)
+    PREV and ONLY or skin_tex(nm, L, hs, 40 + i * 7, ctl[nm]); o.scale = (k,) * 3; export(o, f'{OUT}/{nm}.glb'); o.scale = (1, 1, 1)
     g = lambda p: [round(p[0] * k, 4), round(p[2] * k, 4), round(-p[1] * k, 4)] + [round(q * k, 4) for q in p[3:]]
-    info[nm] = {a: (v if a in ('len', 'tipRail') else [g(q) for q in v] if isinstance(v[0], list) else g(v)) for a, v in inf.items()}; info[nm].update(scale=round(k, 5), tris=sum(len(f) - 2 for f in b.f)); objs.append(o); print(nm, info[nm]['tris'])
+    info[nm] = {a: (v if a in ('len', 'tipRail', 'blades') else [g(q) for q in v] if isinstance(v[0], list) else g(v)) for a, v in inf.items()}; info[nm].update(scale=round(k, 5), tris=sum(len(f) - 2 for f in b.f)); objs.append(o); print(nm, info[nm]['tris'])
 json.dump(info, open(f'{OUT}/jets.json', 'w'), indent=1)
 st = []
-for nm, fn in dict(ir=st_ir, radar=st_radar, tank=st_tank, pod=st_pod, ecm=st_ecm, smoke=st_smoke, pylon=st_pylon, flare=st_flare, cft=st_cft).items():
+for nm, fn in dict(ir=st_ir, radar=st_radar, tank=st_tank, pod=st_pod, ecm=st_ecm, smoke=st_smoke, pylon=st_pylon, flare=st_flare, cft=st_cft, roket=st_rocket, bom=st_bomb, kanon=st_gun, sorot=st_lamp).items():
     o = mesh(fn(), nm); set_uv(o, 15, 5, -1, 1); st.append(o)
 export(st, f'{OUT}/stores.glb')
+kk = []
+for nm, fn in dict(jet=kok_jet, heli=lambda: kok_jet(True), prop=kok_prop).items():
+    b = fn(); o = mesh(b, nm); set_uv(o, 4, 1, -1, 1); uv = o.data.uv_layers['UVMap'].data; ao(o, .3); kk.append(o); print('kokpit', nm, sum(len(f) - 2 for f in b.f))
+    for i, q in b.uv.items():
+        p = o.data.polygons[i]
+        for j, l in enumerate(p.loop_indices): uv[l].uv = q[b.f[i].index(o.data.loops[l].vertex_index)]
+export(kk, f'{OUT}/kokpit.glb')
+if '--kokpit' in sys.argv:
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 16; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = 1000, 560
+    for n, c, r, me_ in (('skin', (.4, .1, .08), .4, 0), ('cockpit', (.07, .075, .08), .6, 0), ('metal', (.5, .5, .5), .35, 1), ('dark', (.015, .015, .017), .5, 0), ('white', (.8, .8, .8), .5, 0), ('frame', (.12, .13, .14), .5, 0), ('accent', (.6, .08, .05), .5, 0), ('screen', (.05, .4, .2), .3, 0), ('glass', (.7, .8, .8), .05, 0)):
+        m = bpy.data.materials[n]; m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']; p.inputs['Base Color'].default_value = (*c, 1); p.inputs['Roughness'].default_value = r; p.inputs['Metallic'].default_value = me_
+        if n == 'glass': p.inputs['Alpha'].default_value = .15
+    sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[0].default_value = (.6, .7, .85, 1); l = bpy.data.lights.new('s', 'SUN'); l.energy = 3; lo = bpy.data.objects.new('s', l); lo.rotation_euler = (.6, .5, 0); bpy.context.collection.objects.link(lo)
+    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.angle = math.radians(88); c.data.clip_start = .02; c.rotation_euler = (math.radians(84), 0, 0); bpy.context.collection.objects.link(c); sc.camera = c
+    for o in kk:
+        for q in [*kk, *st, *objs]: q.hide_render = q is not o
+        sc.render.filepath = f'{OUT}/pv_{o.name}.png'; bpy.ops.render.render(write_still=True)
+    sys.exit()
 
 if PREV:
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 40; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = 1800, 1200
@@ -290,8 +515,8 @@ if PREV:
         m = bpy.data.materials[n]; m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']; p.inputs['Base Color'].default_value = (*col, 1); p.inputs['Roughness'].default_value = rough; p.inputs['Metallic'].default_value = met; p.inputs['Transmission Weight'].default_value = tr
         if em: p.inputs['Emission Color'].default_value = (1, .4, .1, 1); p.inputs['Emission Strength'].default_value = em
     mt('skin', (.33, .36, .4)); mt('cockpit', (.03, .03, .035)); mt('metal', (.25, .23, .21), .35, 1); mt('dark', (.012, .012, .014)); mt('glow', (1, .3, .1), em=3); mt('glass', (.7, .75, .8), .03, tr=1); mt('pilot', (.12, .15, .08)); mt('white', (.8, .8, .8)); mt('frame', (.12, .13, .14)); mt('accent', (.6, .08, .05))
-    for i, o in enumerate(objs): o.location = ((i % 2) * 19 - 9, -(i // 2) * 24 + 12, 2); o.rotation_euler = (0, 0, math.radians(205))
-    for i, o in enumerate(st): o.location = (-14 + i * 3.4, -26, 1.5); o.scale = (1.4,) * 3; o.rotation_euler = (0, 0, math.radians(215))
+    for i, o in enumerate(objs): o.location = ((i % 3) * 19 - 19, -(i // 3) * 20 + 14, 2); o.rotation_euler = (0, 0, math.radians(205))
+    for i, o in enumerate(st): o.location = (-20 + i * 3.2, -24, 1.5); o.scale = (1.4,) * 3; o.rotation_euler = (0, 0, math.radians(215))
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.5)); sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[0].default_value = (.6, .7, .85, 1); sc.world.node_tree.nodes['Background'].inputs[1].default_value = .6
     l = bpy.data.lights.new('s', 'SUN'); l.energy = 3; l.angle = .05; lo = bpy.data.objects.new('s', l); lo.rotation_euler = (.7, .4, 0); bpy.context.collection.objects.link(lo)
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.lens = 48; c.location = (0, -62, 34); bpy.context.collection.objects.link(c); sc.camera = c; c.rotation_euler = (Vector((0, -3, 0)) - c.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = PREV; bpy.ops.render.render(write_still=True)

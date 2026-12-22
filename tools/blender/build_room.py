@@ -1,101 +1,7 @@
-"""Bangun kamar anak, bake lightmap (Cycles), ekspor GLB + SDF tabrakan.
-python build_room.py <tex_dir> <out_dir> <lm_size> <samples> [--preview file.png] [--nobake]"""
-import bpy, bmesh, sys, os, math, json, gzip, time, numpy as np
-from mathutils import Vector, Matrix, Euler, noise as mnoise
-TEX, OUT, LM, SPP = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
-PREV = sys.argv[sys.argv.index('--preview') + 1] if '--preview' in sys.argv else None; NOBAKE = '--nobake' in sys.argv
-os.makedirs(OUT, exist_ok=True); T0 = time.time(); log = lambda *a: print(f'[{time.time() - T0:.0f}s]', *a, flush=True)
-bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; R = np.random.default_rng(7)
-X, Y, Z = 4.2, 3.4, 3.1; SUN = Vector((-.84, -.17, -.44)).normalized()
+"""Kamar anak. python build_room.py <tex_dir> <out_dir> <lm_size> <samples> [--preview file.png] [--nobake]"""
+from roomkit import *
+X, Y, Z = 4.2, 3.4, 3.1
 WY, WZ0, WZ1 = 1.55, .85, 2.65   # jendela di dinding +X
-def lin(h): return tuple(((v / 12.92) if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for v in (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)))
-# nama: (albedo, normal, rough, metal, meter/tile, normalscale)
-MATS = dict(floor=('floor', 'floor', .42, 0, 1.7), wall=('plaster', 'plaster', .85, 0, 1.4), wallpaper=('wallpaper', 'plaster', .8, 0, 2.4), fabric=('fabric', 'fabric', .95, 0, .34), knit=('knit', 'knit', .95, 0, .5),
-  birch=('birch', 'birch', .5, 0, .9), walnut=('walnut', 'birch', .45, 0, .9), duvet=('duvet', 'fabric', .92, 0, 1.0), rug=('rug', 'rug', .97, 0, 1), posters=('posters', None, .35, 0, 1), books=('books', None, .55, 0, 1), blocks=('blocks', None, .5, 0, 1), globe=('globe', None, .25, 0, 1),
-  gloss=(None, None, .22, 0, 1), matte=(None, None, .6, 0, 1), chrome=(None, None, .22, 1, 1), emit=(None, None, .6, 0, 1), glass=(None, None, .05, 0, 1), outside=('outside', None, 1, 0, 1))
-mats = {}
-for n, (alb, nor, ro, me, tile) in MATS.items():
-    m = bpy.data.materials.new(n); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']; p.inputs['Roughness'].default_value = ro; p.inputs['Metallic'].default_value = me
-    vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'; src = vc.outputs[0]
-    if alb:
-        t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{TEX}/{alb}_albedo.png'); uv = nt.nodes.new('ShaderNodeUVMap'); uv.uv_map = 'UVMap'; nt.links.new(uv.outputs[0], t.inputs[0])
-        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1; nt.links.new(t.outputs[0], mx.inputs[6]); nt.links.new(vc.outputs[0], mx.inputs[7]); src = mx.outputs[2]
-    nt.links.new(src, p.inputs['Base Color'])
-    if n in ('emit', 'outside'): nt.links.new(src, p.inputs['Emission Color']); p.inputs['Emission Strength'].default_value = 3.0 if n == 'emit' else 1.6
-    if n == 'glass': p.inputs['Transmission Weight'].default_value = 1; p.inputs['Alpha'].default_value = .08
-    mats[n] = m
-objs = []
-def fin(me, mat, col, p=(0, 0, 0), rot=(0, 0, 0), smooth=True, ang=35, uv=None, sharp=True):
-    """uv: None = proyeksi kotak skala meter; array per-loop = khusus"""
-    n = len(me.loops)
-    if uv is None:
-        vi = np.empty(n, int); me.loops.foreach_get('vertex_index', vi); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3); ext = np.ptp(co, axis=0); L = int(np.argmax(ext)); co = co[vi]; t = MATS[mat][4]; uv = np.empty((n, 2)); o = R.uniform(0, 1, 2) if mat in ('birch', 'walnut', 'fabric', 'knit') else (0, 0)
-        for f in me.polygons:
-            a = int(np.argmax(np.abs(f.normal))); ax = [k for k in range(3) if k != a]
-            if mat in ('wallpaper', 'wall') and 2 in ax: v = 2; u = ax[0]
-            elif L in ax: v = L; u = ax[0] if ax[1] == L else ax[1]
-            else: u, v = ax
-            s = slice(f.loop_start, f.loop_start + f.loop_total); uv[s, 0] = co[s, u] / t + o[0]; uv[s, 1] = co[s, v] / t + o[1]
-    lay = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap'); lay.data.foreach_set('uv', np.asarray(uv, np.float32).ravel())
-    ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); c = np.ones((n, 4), np.float32); c[:, :3] = lin(col) if isinstance(col, str) else 1; ca.data.foreach_set('color', c.ravel())
-    me.materials.append(mats[mat]); me.polygons.foreach_set('use_smooth', [smooth] * len(me.polygons))
-    if smooth and sharp: me.set_sharp_from_angle(angle=math.radians(ang))
-    o = bpy.data.objects.new(mat, me); o.location = p; o.rotation_euler = rot; bpy.context.collection.objects.link(o); objs.append(o); return o
-def bm2(bm): me = bpy.data.meshes.new('m'); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free(); return me
-def box(p, s, mat, col=None, bev=.004, rot=(0, 0, 0), seg=2, uvf=None):
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, vec=s, verts=bm.verts)
-    if bev: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(bev, min(s) * .45), segments=seg, affect='EDGES', profile=.5)
-    me = bm2(bm); return fin(me, mat, col, p, rot, uv=uvf(me) if uvf else None)
-def cyl(p, r, h, mat, col=None, r2=None, rot=(0, 0, 0), seg=28, bev=.003):
-    r2 = r if r2 is None else r2; b = min(bev, h * .4, r * .4); return lathe(p, [(0, 0), (r - b, 0), (r, b), (r2, h - b), (max(r2 - b, .0005), h), (0, h)], mat, col, rot, seg)
-def lathe(p, prof, mat, col=None, rot=(0, 0, 0), seg=28, uvsph=False, ang=35, f=None):
-    a = np.linspace(0, 2 * np.pi, seg, endpoint=False); V = []; F = []; idx = []
-    for r, z in prof:
-        if r < 1e-6: idx.append([len(V)] * seg); V.append((0, 0, z))
-        else: idx.append(list(range(len(V), len(V) + seg))); V += [(r * math.cos(q), r * math.sin(q), z) for q in a]
-    for i in range(len(prof) - 1):
-        for j in range(seg):
-            k = (j + 1) % seg; q = [idx[i][j], idx[i][k], idx[i + 1][k], idx[i + 1][j]]; q = [v for n, v in enumerate(q) if v not in q[:n]]
-            if len(q) > 2: F.append(q)
-    if f: V = [f(v) for v in V]
-    me = bpy.data.meshes.new('l'); me.from_pydata(V, [], F); me.update(); uv = None
-    if uvsph:
-        uv = []; zs = [v[2] for v in V]; z0, z1 = min(zs), max(zs)
-        for pl in me.polygons:
-            us = [(math.atan2(V[v][1], V[v][0]) / (2 * math.pi)) % 1 if abs(V[v][0]) + abs(V[v][1]) > 1e-6 else None for v in pl.vertices]; kn = [u for u in us if u is not None]; wr = max(kn) - min(kn) > .5; us = [((u + 1) if wr and u < .5 else u) if u is not None else np.mean([(q + 1) if wr and q < .5 else q for q in kn]) for u in us]
-            uv += [(u, math.acos(np.clip(1 - 2 * (V[v][2] - z0) / (z1 - z0), -1, 1)) / math.pi) for u, v in zip(us, pl.vertices)]
-    return fin(me, mat, col, p, rot, ang=ang, uv=uv)
-def ball(p, r, mat, col=None, sc3=(1, 1, 1), rot=(0, 0, 0), n=16, amp=0, fr=3, uvsph=False):
-    t = np.linspace(0, math.pi, n); f = None
-    def f(v):
-        k = 1 + (amp * mnoise.noise(Vector(v) * fr / r + Vector(p)) if amp else 0); return (v[0] * k * sc3[0], v[1] * k * sc3[1], v[2] * k * sc3[2])
-    return lathe(p, [(r * math.sin(q) if 0 < i < n - 1 else 0, -r * math.cos(q)) for i, q in enumerate(t)], mat, col, rot, n * 2, uvsph, 180, f)
-def sheet(P, mat, col=None, uv=None, tile=None, closed=False):
-    P = np.asarray(P, float); r, c, _ = P.shape; F = [(i * c + j, i * c + (j + 1) % c, (i + 1) * c + (j + 1) % c, (i + 1) * c + j) for i in range(r - 1) for j in range(c if closed else c - 1)]
-    me = bpy.data.meshes.new('s'); me.from_pydata(P.reshape(-1, 3).tolist(), [], F); me.update(); q = None
-    if tile:
-        du = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P.mean(0), axis=0), axis=1))]) if c > 1 else [0]; dv = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[:, c // 2], axis=0), axis=1))]); q = []
-        lu = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[r // 2], axis=0), axis=1))]); step = lu[1] if c > 1 else 0
-        for i in range(r - 1):
-            for j in range(c if closed else c - 1): q += [(lu[j] / tile, dv[i] / tile), ((lu[j + 1] if j + 1 < c else lu[-1] + step) / tile, dv[i] / tile), ((lu[j + 1] if j + 1 < c else lu[-1] + step) / tile, dv[i + 1] / tile), (lu[j] / tile, dv[i + 1] / tile)]
-    elif uv is not None: q = [uv[v] for f in F for v in f]
-    return fin(me, mat, col, uv=q, ang=60)
-def tube(pts, r, mat, col=None, seg=8, closed=False):
-    pts = [Vector(p) for p in pts]; n = len(pts); rows = []; up = Vector((0, 0, 1))
-    for i, p in enumerate(pts):
-        t = (pts[(i + 1) % n if closed else min(i + 1, n - 1)] - pts[(i - 1) % n if closed else max(i - 1, 0)]).normalized(); a = t.cross(up if abs(t.z) < .95 else Vector((1, 0, 0))).normalized(); b = t.cross(a); rows.append([p + (a * math.cos(q) + b * math.sin(q)) * r for q in np.linspace(0, 2 * math.pi, seg, endpoint=False)])
-    if closed: rows.append(rows[0])
-    return sheet(rows, mat, col, closed=True)
-def extr(poly, depth, mat, col, p, rot=(0, 0, 0), bev=.003):
-    bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, -depth / 2, z)) for x, z in poly]); g = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, depth, 0), verts=[v for v in g['geom'] if isinstance(v, bmesh.types.BMVert)])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    if bev: bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .6], offset=bev, segments=2, affect='EDGES')
-    return fin(bm2(bm), mat, col, p, rot)
-def quad(a, b, c, d, mat, col=None, uv=None, tile=None):
-    A_, B_, D_ = Vector(a), Vector(b), Vector(d)   # selalu menghadap ke dalam kamar
-    if (B_ - A_).cross(D_ - A_).dot(Vector((0, 0, 1.5)) - A_) < 0: a, b, c, d = d, c, b, a; uv = uv[::-1] if uv else None
-    me = bpy.data.meshes.new('q'); me.from_pydata([a, b, c, d], [], [(0, 1, 2, 3)]); me.update(); return fin(me, mat, col, uv=uv, smooth=False)
-WHITE, CREAM = 'f3f1ec', 'e9e2d3'
 
 # ===== cangkang kamar =====
 quad((-X, -Y, 0), (X, -Y, 0), (X, Y, 0), (-X, Y, 0), 'floor'); quad((-X, Y, Z), (X, Y, Z), (X, -Y, Z), (-X, -Y, Z), 'wall', 'f4f3ef')
@@ -140,17 +46,6 @@ for sx in (-1, 1):
 box((bx, by + L2 + .02, .72), (2 * W2 - .1, .035, .5), 'birch', None, .012); box((bx, by - L2 - .02, .36), (2 * W2 - .1, .035, .2), 'birch', None, .008)
 for i in range(9): box((bx, by - .95 + i * .238, .33), (2 * W2 - .06, .08, .02), 'birch', None, .003, seg=1)
 box((bx, by, .47), (2 * W2 - .08, 2 * L2 - .03, .2), 'fabric', 'e6e1d6', .05, seg=4)
-def pillow(p, s, mat, col, rot):
-    n = 26; u = np.linspace(-1, 1, n); G = []
-    for sg in (1, -1):
-        g = []
-        for v in u:
-            row = []
-            for q in u:
-                e = max(0, (1 - abs(q) ** 3.2) * (1 - abs(v) ** 3.2)) ** .42; pin = 1 - .07 * (1 - e); w = .10 * mnoise.noise(Vector((q * 2.4, v * 2.4, sg + p[0]))) * e
-                row.append((q * s[0] * pin, v * s[1] * pin, sg * s[2] * (e + w)))
-            g.append(row if sg > 0 else row[::-1])
-        o = sheet(g, mat, col, tile=MATS[mat][4]); o.location = p; o.rotation_euler = rot
 pillow((bx - .02, by + .74, .655), (.36, .24, .09), 'fabric', 'f1eee6', (.22, 0, .03)); pillow((bx + .16, by + .5, .67), (.19, .19, .075), 'knit', 'e0a94a', (.55, .1, -.25))
 # selimut: simulasi kain
 def cloth():
@@ -193,22 +88,6 @@ for a in (0, 1):
 q = Matrix.Rotation(.25, 3, 'Z') @ Vector((-.19, 0, 0)); box((kx + q.x, ky + q.y, .72), (.025, .38, .24), 'gloss', '5e8aa0', .012, (0, -.12, .25), 4)
 for b in (-.13, .13): q = Matrix.Rotation(.25, 3, 'Z') @ Vector((-.185, b, 0)); cyl((kx + q.x, ky + q.y, .45), .009, .2, 'chrome', 'b9bdc1', seg=10)
 # ===== rak buku =====
-def book(p, th, h, dp, i, rot=(0, 0, 0)):
-    def uvf(me):
-        uv = np.empty((len(me.loops), 2)); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); co = np.array([v.co[:] for v in me.vertices])[vi]
-        for f in me.polygons:
-            s = slice(f.loop_start, f.loop_start + f.loop_total)
-            if f.normal.y > .7: uv[s, 0] = (i + .04 + .92 * (.5 - co[s, 0] / th)) / 16; uv[s, 1] = .5 + co[s, 2] / h
-            elif abs(f.normal.z) > .7 or f.normal.y < -.7: uv[s] = ((4 + .04) / 16, .12)
-            else: uv[s] = ((i + .03) / 16, .12)
-        return uv
-    return box(p, (th, dp, h), 'books', None, .0015, rot, 1, uvf)
-def books(x0, x1, y, z, hmax):
-    x = x0
-    while x < x1 - .02:
-        th = R.uniform(.018, .042); h = min(R.uniform(.17, .27), hmax); lean = 0
-        if x + th > x1: break
-        book((x + th / 2, y - R.uniform(0, .015), z + h / 2), th - .001, h, R.uniform(.15, .2), int(R.integers(0, 16))); x += th
 sx0, sx1, sy = -1.95, -.05, -Y + .2; sw = (sx1 - sx0)
 for q in range(4): box((sx0 + sw * q / 3, sy, 1.0), (.025, .34, 2.0), 'matte', WHITE, .003)
 zs = [.06, .46, .86, 1.24, 1.62, 1.99]
@@ -233,14 +112,6 @@ for v in u:
 sheet(P, 'rug', uv=UV); e = [P[0][i] for i in range(n)] + [P[i][-1] for i in range(1, n)] + [P[-1][i] for i in range(n - 2, -1, -1)] + [P[i][0] for i in range(n - 2, 0, -1)]; tube([(p[0], p[1], .007) for p in e], .0075, 'fabric', '2f4858', 6, True)
 RUN = Matrix.Rotation(ra, 3, 'Z') @ Vector(((1020 / 2048 - .5) * 2.8, (.5 - 1367 / 1536) * 2.1, 0))
 # ===== balok huruf & kastil =====
-def cube(p, s, i, rz):
-    def uvf(me):
-        uv = np.empty((len(me.loops), 2)); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi); co = np.array([v.co[:] for v in me.vertices])[vi]
-        for k, f in enumerate(me.polygons):
-            a = int(np.argmax(np.abs(f.normal))); ax = {0: (1, 2), 1: (0, 2), 2: (0, 1)}[a]; c = (i + a * 5 + (3 if f.normal[a] > 0 else 0)) % 16; sg = f.normal[a] * (1 if a != 1 else -1); l = slice(f.loop_start, f.loop_start + f.loop_total)
-            uv[l, 0] = (c % 4 + .5 + np.clip(co[l, ax[0]] / s * (1 if sg > 0 else -1), -.49, .49)) / 4; uv[l, 1] = 1 - (c // 4 + .5 - np.clip(co[l, ax[1]] / s, -.49, .49)) / 4
-        return uv
-    box(p, (s,) * 3, 'blocks', None, .006, (0, 0, rz), 2, uvf)
 S_ = .115
 for i, (x, y, z, r) in enumerate([(-1.75, .55, 0, .3), (-1.61, .62, 0, .1), (-1.68, .58, 1, .5), (-1.35, .9, 0, -.4), (1.75, -.2, 0, .7), (1.95, .1, 0, .2), (1.86, -.02, 0, 1.1), (1.88, .0, 1, .2), (1.87, 0, 2, .6), (-.9, 1.55, 0, .3), (2.2, -1.1, 0, .9)]): cube((x, y, S_ / 2 + z * S_), S_, i * 3, r)
 def castle(cx, cy, rz):
@@ -294,28 +165,15 @@ def side(a, b, cut=None):
 side(cr[0], cr[1]); side(cr[1], cr[2]); side(cr[2], cr[3]); side(cr[3], cr[0], True); box((qx, qy, .03), (1.2, 1.2, .05), 'fabric', '7f97a3', .02); pillow((qx + .3, qy + .2, .13), (.2, .2, .07), 'knit', 'c0665a', (0, 0, .5))
 # ===== beanbag + beruang =====
 gx, gy = -3.35, .25; ball((gx, gy, .27), .42, 'fabric', '6f93a0', (1, 1, .68), n=26, amp=.10, fr=2.2)
-def bear(p, s, rz):
-    M_ = Matrix.Translation(p) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Scale(s, 4); g = lambda *v: tuple(M_ @ Vector(v)); c1, c2 = 'a87545', 'd9b98c'; e = lambda v, r, k=(1, 1, 1), c=c1, m='knit', a=.03: ball(g(*v), r * s, m, c, k, (0, 0, rz), 12, a, 5)
-    e((0, 0, .17), .15, (1, .88, 1.08)); e((0, -.07, .16), .11, (.95, .75, 1.05), c2); e((0, -.02, .4), .115, (1.05, .95, .95)); e((0, -.115, .375), .05, (1.1, .9, .8), c2); e((0, -.16, .392), .015, (1.2, .8, .9), '2a1c14', 'gloss', 0)
-    for q in (-1, 1): e((q * .095, 0, .49), .042, (1, .6, 1)); e((q * .042, -.118, .425), .011, (1, 1, 1), '15100c', 'gloss', 0); e((q * .165, -.06, .22), .055, (.8, 1, 1.7)); e((q * .1, -.19, .06), .062, (.95, 1.75, .95)); e((q * .1, -.3, .07), .05, (1, .45, 1.15), c2)
-    e((0, -.1, .285), .035, (1.6, .5, .8), 'c0453a', 'fabric', 0)
 bear((gx + .02, gy - .02, .47), .95, 1.15)
 # ===== peti mainan, bola, roket, mobil, cincin =====
 hx, hy = 3.85, .65; box((hx, hy, .22), (.46, .95, .4), 'birch', None, .008); box((hx, hy, .435), (.5, 1.0, .035), 'matte', '5e8aa0', .01)
 for q in (-.2, .2): box((hx - .235, hy + q, .24), (.015, .28, .24), 'matte', 'e9d3ad', .006)
 pillow((hx, hy + .15, .5), (.2, .2, .06), 'knit', 'dfe5e4', (0, 0, .2))
-def beach(p, r):
-    for k, col in enumerate(('c8453a', WHITE, '2f6690', WHITE, 'e0a030', WHITE)):
-        a = np.linspace(k * math.pi / 3, (k + 1) * math.pi / 3, 7); th = np.linspace(.001, math.pi - .001, 19); o = sheet([[(r * math.sin(t) * math.cos(q), r * math.sin(t) * math.sin(q), -r * math.cos(t)) for q in a] for t in th], 'gloss', col); o.location = p; o.rotation_euler = (.5, .3, .2)
 beach((2.35, .95, .17), .17); ball((2.05, -2.0, .09), .09, 'gloss', 'e0a030', n=14)
 rx, ry = -1.05, 2.95; lathe((rx, ry, .16), [(0, 0), (.09, 0), (.1, .03), (.15, .2), (.17, .42), (.155, .62), (.125, .75)], 'gloss', WHITE, seg=36); lathe((rx, ry, .91), [(.125, 0), (.08, .13), (.025, .22), (0, .235)], 'gloss', 'c8453a', seg=36); lathe((rx, ry, .7), [(.1475, -.02), (.147, .0), (.143, .025), (.139, .05), (.135, .05), (.14, -.02)], 'gloss', '2f6690', seg=36); lathe((rx, ry, .06), [(.05, 0), (.085, .0), (.07, .1), (0, .1)], 'chrome', '8d9298')
 ball((rx, ry - .155, .55), .055, 'chrome', 'c9c4b8', (1, .35, 1)); ball((rx, ry - .168, .55), .04, 'gloss', '7fc4e0', (1, .4, 1))
 for k in range(4): a = k * math.pi / 2 + .785; extr([(.1, .1), (.25, -.16), (.27, -.16), (.27, -.02), (.16, .3)], .022, 'gloss', 'c8453a', (rx, ry, .16), (0, 0, a), .006)
-def car(p, rz, col, s=1.):
-    M_ = Matrix.Translation(p) @ Matrix.Rotation(rz, 4, 'Z'); g = lambda x, y, z: tuple(M_ @ Vector((x * s, y * s, z * s)))
-    pr = [(-.17, .035), (-.175, .07), (-.16, .095), (-.09, .1), (-.055, .145), (.045, .147), (.09, .1), (.165, .085), (.178, .06), (.172, .035)]; extr([(a * s, b * s) for a, b in pr], .15 * s, 'gloss', col, g(0, 0, 0), (0, 0, rz), .009 * s); extr([(a * s, b * s) for a, b in [(-.075, .1), (-.05, .138), (.04, .14), (.075, .1)]], .153 * s, 'gloss', '11161d', g(0, 0, 0), (0, 0, rz), .001)
-    for a in (-.105, .105):
-        for b in (-1, 1): cyl(g(a, b * .075 + .014, .036), .036 * s, .028 * s, 'matte', '1b1c1f', rot=(math.pi / 2, 0, rz), seg=20, bev=.005); cyl(g(a, b * .075 + (.0155 if b > 0 else -.0005), .036), .019 * s, .031 * s, 'chrome', 'c9ccd0', rot=(math.pi / 2, 0, rz), seg=14)
 car((.35, .55, .013), .5, 'c8453a'); car((2.75, -.75, 0), 2.2, '3f7d58', 1.15)
 for k, col in enumerate(('c8453a', 'd9713c', 'e0a030', '4f8a5b', '2f6690')): r = .1 - k * .013; tube([((-.62) + r * .68 * math.cos(t), -2.05 + r * .68 * math.sin(t), .03 + k * .042) for t in np.linspace(0, 2 * math.pi, 28, endpoint=False)], .024 - k * .0012, 'gloss', col, 10, True)
 cyl((-.62, -2.05, 0), .012, .25, 'birch')
@@ -326,9 +184,6 @@ car((-X + .12, -.72, 1.433), 1.4, '2f6690', .62); car((-X + .12, -1.1, 1.433), 1
 for i in range(7): b = book((-X + .11, -1.72 + i * .034, 1.863 + .1), .03, .2 + .02 * (i % 3), .15, (i * 5) % 16, (0, 0, -math.pi / 2))
 bear((-X + .12, -1.12, 1.863), .5, 1.57)
 # ===== poster & jam =====
-def poster(c, w, h, i, ax, sg):
-    u0, v0 = (i % 2) * .5, .5 - (i // 2) * .5; e = .004; uv = [(u0 + e, v0 + e), (u0 + .5 - e, v0 + e), (u0 + .5 - e, v0 + .5 - e), (u0 + e, v0 + .5 - e)]; c = Vector(c); r = Vector((1, 0, 0)) * sg if ax == 'x' else Vector((0, 1, 0)) * sg; up = Vector((0, 0, 1)); n = r.cross(up); f = c + n * .017
-    quad(*[tuple(f + r * a * w / 2 + up * b * h / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 'posters', uv=uv); s = (w + .04, .025, h + .04) if ax == 'x' else (.025, w + .04, h + .04); box(tuple(c), s, 'walnut' if i % 2 else 'matte', None if i % 2 else WHITE, .003)
 poster((-.05, Y - .015, 1.72), .8, .8, 1, 'x', 1); poster((-3.45, Y - .015, 1.85), .62, .62, 3, 'x', 1); poster((-X + .015, 1.2, 1.75), .75, .75, 0, 'y', 1); poster((-X + .015, 2.25, 1.8), .6, .6, 2, 'y', 1)
 cyl((.55, -Y, 2.35), .17, .035, 'gloss', 'c8453a', rot=(-math.pi / 2, 0, 0), seg=40, bev=.01); cyl((.55, -Y + .02, 2.35), .148, .018, 'matte', WHITE, rot=(-math.pi / 2, 0, 0), seg=40)
 for k in range(12): a = k * math.pi / 6; box((.55 + .125 * math.sin(a), -Y + .04, 2.35 + .125 * math.cos(a)), (.008, .003, .022), 'matte', '26323a', 0, (0, a, 0))
@@ -345,72 +200,11 @@ for k in range(6):
 tube(pts, .004, 'matte', '3a3f38', 5)
 for i in range(3, len(pts), 5): p = pts[i]; cyl((p[0], p[1] - .003, p[2] - .03), .008, .026, 'matte', '3a3f38', seg=8); ball((p[0], p[1] - .003, p[2] - .045), .019, 'emit', 'ffd38a', (1, 1, 1.25), n=8)
 # ===== tirai =====
-def curtain(y0, y1, sd):
-    n = 100; rows = []
-    for z in np.linspace(.12, WZ1 + .2, 26):
-        f = (z - .12) / WZ1; row = []
-        for i in range(n): u = i / (n - 1); a = u * math.pi * 2 * 6.5 + .35 * math.sin(z * 1.7 + u * 5); row.append((X - .13 - .05 * math.sin(a) * (1 - .25 * f) - .012 * math.sin(a * 2.3 + z * 3), y0 + (y1 - y0) * u + sd * .05 * math.sin(z * 1.3) * (1 - f), z))
-        rows.append(row[::-1])
-    sheet(rows, 'fabric', 'dcd3bf', tile=.34)
-curtain(-2.05, -1.42, -1); curtain(1.42, 2.05, 1); tube([(X - .13, -2.2, WZ1 + .22), (X - .13, 2.2, WZ1 + .22)], .013, 'walnut', None, 12)
+curtain(X, WZ1, -2.05, -1.42, -1); curtain(X, WZ1, 1.42, 2.05, 1); tube([(X - .13, -2.2, WZ1 + .22), (X - .13, 2.2, WZ1 + .22)], .013, 'walnut', None, 12)
 for y in (-2.22, 2.22): ball((X - .13, y, WZ1 + .22), .028, 'walnut', None, n=10)
 for y in (-2.0, 0, 2.0): box((X - .06, y, WZ1 + .22), (.13, .02, .02), 'walnut')
 log('objek', len(objs))
 
-# ===== gabung =====
-nob = [o for o in objs if o.data.materials[0].name in ('glass', 'outside')]; bk = [o for o in objs if o not in nob]
-bpy.ops.object.select_all(action='DESELECT')
-for o in bk + nob: o.select_set(True)
-bpy.context.view_layer.objects.active = bk[0]; bpy.ops.object.convert(target='MESH')
-bpy.ops.object.select_all(action='DESELECT')
-for o in bk: o.select_set(True)
-bpy.context.view_layer.objects.active = bk[0]; bpy.ops.object.join(); room = bpy.context.object; room.name = 'room'; bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-room.data.calc_loop_triangles(); log('segitiga', len(room.data.loop_triangles))
-bm = bmesh.new(); bm.from_mesh(room.data); lay = bm.loops.layers.uv.new('Lightmap')
-# buang muka yang menempel lantai (tak terlihat)
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.9 and f.calc_center_median().z < .006], context='FACES'); bm.to_mesh(room.data); bm.free()
-room.data.uv_layers.active = room.data.uv_layers['Lightmap']; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0006, margin_method='ADD', area_weight=0, correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT'); log('uv lightmap')
-U = np.empty(len(room.data.loops) * 2, np.float32); room.data.uv_layers['Lightmap'].data.foreach_get('uv', U); log('rentang uv', U.min(), U.max())
-
-# ===== cahaya =====
-sl = bpy.data.lights.new('sun', 'SUN'); sl.energy = 13; sl.angle = .012; sl.color = (1, .83, .62); so = bpy.data.objects.new('sun', sl); so.rotation_euler = SUN.to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(so)
-al = bpy.data.lights.new('sky', 'AREA'); al.shape = 'RECTANGLE'; al.size = WZ1 - WZ0; al.size_y = 2 * WY; al.energy = 150; al.color = (.72, .86, 1); ao = bpy.data.objects.new('sky', al); ao.location = (X + .17, 0, (WZ0 + WZ1) / 2); ao.rotation_euler = (0, math.radians(90), 0); bpy.context.collection.objects.link(ao)
-for p, e, r, c in (((nx + .06, ny + .05, .82), 5, .04, (1, .72, .42)), ((.1, .1, 2.46), 34, .24, (1, .84, .62))):
-    pl = bpy.data.lights.new('l', 'POINT'); pl.energy = e; pl.shadow_soft_size = r; pl.color = c; po = bpy.data.objects.new('l', pl); po.location = p; bpy.context.collection.objects.link(po)
-em = [n for n in mats['emit'].node_tree.nodes if n.type == 'BSDF_PRINCIPLED'][0]
-sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0
-for o in nob: o.visible_shadow = False; o.visible_diffuse = False; o.visible_transmission = False
-room.visible_shadow = True
-sc.render.engine = 'CYCLES'; cy = sc.cycles; cy.device = 'CPU'; cy.samples = SPP; cy.max_bounces = 7; cy.diffuse_bounces = 6; cy.sample_clamp_indirect = 6; cy.caustics_reflective = cy.caustics_refractive = False
-# lampu titik tidak boleh terhalang kap lampunya sendiri: kap (emit) dipisah dari bayangan
-def split_emit():
-    bpy.ops.object.select_all(action='DESELECT'); room.select_set(True); bpy.context.view_layer.objects.active = room; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); room.active_material_index = [m.name for m in room.data.materials].index('emit'); bpy.ops.object.material_slot_select(); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT'); e = [o for o in bpy.context.selected_objects if o != room][0]; e.name = 'emit'; e.visible_shadow = False; return e
-emit = split_emit()
-if PREV:
-    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); cam.data.lens = 17; bpy.context.collection.objects.link(cam); sc.camera = cam; sc.render.resolution_x, sc.render.resolution_y = 1500, 850; cy.use_denoising = True; cy.samples = 24; sc.view_settings.view_transform = 'AgX'; sc.view_settings.exposure = .4
-    for i, (p, t) in enumerate((((-.3, -3.1, 1.9), (.1, 1.4, .7)), ((2.6, 3.0, 2.0), (-1.2, -1.6, .6)), ((-3.9, -2.9, 1.9), (2.4, 1.2, .8)))): cam.location = p; cam.rotation_euler = (Vector(t) - Vector(p)).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = PREV.replace('.png', f'{i}.png'); bpy.ops.render.render(write_still=True); log('pratinjau', i)
-if not NOBAKE:
-    im = bpy.data.images.new('lm', LM, LM, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'
-    for m in room.data.materials:
-        nt = m.node_tree; n = nt.nodes.new('ShaderNodeTexImage'); n.image = im; u = nt.nodes.new('ShaderNodeUVMap'); u.uv_map = 'Lightmap'; nt.links.new(u.outputs[0], n.inputs[0]); nt.nodes.active = n
-    bpy.ops.object.select_all(action='DESELECT'); room.select_set(True); bpy.context.view_layer.objects.active = room; room.data.uv_layers.active = room.data.uv_layers['Lightmap']
-    cy.samples = SPP; log('mulai bake'); bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=max(3, LM // 512), use_clear=True, target='IMAGE_TEXTURES'); a = np.empty(LM * LM * 4, np.float32); im.pixels.foreach_get(a); np.save(f'{OUT}/lm_raw.npy', a.reshape(LM, LM, 4)[::-1, :, :3].astype(np.float16)); log('bake selesai')
-# ===== ekspor =====
-for o in (room, emit): o.data.uv_layers.active = o.data.uv_layers['UVMap']
-for nme in mats.values():   # ekspor tanpa tekstur; tekstur dipasang di game
-    nt = nme.node_tree
-    for n in list(nt.nodes):
-        if n.type not in ('BSDF_PRINCIPLED', 'OUTPUT_MATERIAL'): nt.nodes.remove(n)
-bpy.ops.object.select_all(action='DESELECT')
-for o in [room, emit] + nob: o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=f'{OUT}/room.glb', export_format='GLB', use_selection=True, export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_yup=True, export_apply=False); log('glb')
-from mathutils.bvhtree import BVHTree
-V = []; F = []
-for o in [room, emit] + nob[:1]:
-    k = len(V); V += [v.co[:] for v in o.data.vertices]; F += [[k + i for i in p.vertices] for p in o.data.polygons]
-bv = BVHTree.FromPolygons(V, F); c = .06; nx_, ny_, nz_ = int(2 * X / c) + 1, int(2 * Y / c) + 1, int(Z / c) + 2; G = np.empty((ny_, nz_, nx_), np.uint8)   # indeks [z_game, y_game, x]
-for j in range(ny_):
-    for k in range(nz_):
-        for i in range(nx_): d = bv.find_nearest((-X + i * c, Y - j * c, k * c), 1.02)[3]; G[j, k, i] = min(255, int((d if d is not None else 1.02) * 250 + .5))
-open(f'{OUT}/sdf.bin', 'wb').write(G.tobytes()); json.dump(dict(dim=[nx_, nz_, ny_], cell=c * 10, origin=[-X * 10, 0, -Y * 10], scale=10 / 250, size=[X * 10, Z * 10, Y * 10], sun=[SUN.x, SUN.z, -SUN.y], runway=[(rc[0] + RUN.x) * 10, .13, -(rc[1] + RUN.y) * 10, ra]), open(f'{OUT}/room.json', 'w')); log('sdf', G.shape, G.min(), G.max())
+W_ = (-WY, WY, WZ0, WZ1)
+finish(X, Y, Z, [(-1.52, 1.52, .87, 2.62)], ((-.84, -.17, -.44), 13, (1, .83, .62)), [(*W_, 150, (.72, .86, 1))], [((nx + .06, ny + .05, .82), 5, .04, (1, .72, .42)), ((.1, .1, 2.46), 34, .24, (1, .84, .62))],
+  (rc[0] + RUN.x, rc[1] + RUN.y, .013, ra), (((-.3, -3.1, 1.9), (.1, 1.4, .7)), ((2.6, 3.0, 2.0), (-1.2, -1.6, .6)), ((-3.9, -2.9, 1.9), (2.4, 1.2, .8))), dict(sunCol=[1, .83, .62], sunI=13, out=[2.3, 2.25, 2.1]))
