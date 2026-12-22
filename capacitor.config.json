@@ -1,0 +1,9 @@
+{
+  "appId": "com.hafizycorporate.ulakulik",
+  "appName": "Pesawat Ulak-Ulik",
+  "webDir": "dist",
+  "backgroundColor": "#14222e",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "backgroundColor": "#14222e" },
+  "ios": { "backgroundColor": "#14222e", "contentInset": "never", "scrollEnabled": false }
+}
