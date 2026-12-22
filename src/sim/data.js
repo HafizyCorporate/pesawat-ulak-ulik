@@ -51,7 +51,7 @@ export const DECAL = {
   tidak: { name: 'Tanpa gambar', idr: 0 }, hiu: { name: 'Mulut hiu', idr: 19000, note: 'seni hidung klasik' }, bintang: { name: 'Bintang', idr: 9000 }, petir: { name: 'Petir', idr: 9000 }, tengkorak: { name: 'Beruang pilot', idr: 12000 },
 };
 export const ACC = { livery: LIVERY, canopy: CANOPY, stores: STORES, trail: TRAIL, decal: DECAL };
-export const ACC_LABEL = { livery: 'Cat', canopy: 'Kanopi', stores: 'Pod & tangki', trail: 'Asap', decal: 'Gambar hidung' };
+export const ACC_LABEL = { livery: 'Cat', canopy: 'Kanopi', stores: 'Pod', trail: 'Asap', decal: 'Gambar' };
 
 export const MODES = {
   duel: { name: 'Duel', desc: '1 lawan 1', bots: 1, teams: false, goal: 5, time: 180 },
@@ -64,3 +64,11 @@ export const LEVELS = {
   jago: { name: 'Jago', err: 0.024, turn: 1, burst: 0.85, react: 0.3, flare: 0.92, msl: 2, fl: 2, gun: 3, coin: 2 },
 };
 export const BOT_NAMES = ['Kapten Bubu', 'Letnan Momo', 'Mayor Tito', 'Kopral Gogo', 'Si Kumbang', 'Komet', 'Tornado', 'Badai'];
+
+/** bersihkan profil dari pemain lain: hanya kunci yang dikenal */
+export function cleanProfile(p) {
+  const o = { jet: Object.hasOwn(JETS, p?.jet) ? p.jet : 'elang', up: {}, acc: {} };
+  for (const [k, u] of Object.entries(UPGRADES)) o.up[k] = Math.max(k === 'gun' ? 1 : 0, Math.min(u.length - 1, p?.up?.[k] | 0));
+  for (const [k, g] of Object.entries(ACC)) o.acc[k] = Object.hasOwn(g, p?.acc?.[k]) ? p.acc[k] : Object.keys(g)[0];
+  return o;
+}

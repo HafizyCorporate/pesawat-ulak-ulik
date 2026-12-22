@@ -27,6 +27,7 @@ export async function loadAll(onP, quality) {
     if (n === 'glass') { o.material = new THREE.MeshStandardMaterial({ color: '#cfe4ee', transparent: true, opacity: 0.1, roughness: 0.04, depthWrite: false }); o.renderOrder = 1; return; }
     const d = TX[n]; if (!d) return console.warn('bahan?', n); const [a, nm, r, me] = d;
     o.material = patchRoom(new THREE.MeshStandardMaterial({ map: a ? alb[a] : null, normalMap: (nm && nor[nm]) || null, roughness: r, metalness: me, vertexColors: true, lightMap: lm, lightMapIntensity: Math.PI * LM_RANGE, side: n === 'fabric' || n === 'gloss' ? THREE.DoubleSide : THREE.FrontSide }));
+    if (n === 'rug') { const q = nor.rug; if (q) { q.repeat.set(12, 9); q.needsUpdate = true; } o.material.normalScale.set(0.55, 0.55); }
     if (n === 'floor') { o.material.roughnessMap = rough; o.material.roughness = 1; o.material.normalScale.set(0.7, 0.7); } if (n === 'wall') o.material.normalScale.set(0.5, 0.5); mats.push(o.material);
   });
   A.room = room; A.roomMats = mats; return A;
@@ -62,7 +63,7 @@ export class JetView extends THREE.Group {
     this.add(this.skin, this.parts, this.glass, this.glow); this.skin.castShadow = this.parts.castShadow = true; this.skin.receiveShadow = this.parts.receiveShadow = true;
     this.burn = I.nozzle.map((n) => { const m = new THREE.Mesh(coneGeo(), burnMat()); m.position.set(n[0], n[1], n[2] - 0.02); m.scale.set(n[3], n[3], 1); this.add(m); return m; });
   }
-  setBurn(k, t) { for (const m of this.burn) { const z = 0.28 + k * 0.75 + Math.sin(t * 61) * 0.025; m.scale.z = z; m.material.uniforms.k.value = 0.4 + k * 0.75; } this.glow.material.color.setRGB(0.9 + k * 2.2, 0.28 + k * 0.8, 0.08 + k * 0.3); }
+  setBurn(k, t) { const off = k < 0; k = Math.max(0, k); for (const m of this.burn) { m.visible = !off; const z = 0.28 + k * 0.75 + Math.sin(t * 61) * 0.025; m.scale.z = z; m.material.uniforms.k.value = 0.4 + k * 0.75; } if (off) return this.glow.material.color.setRGB(0.05, 0.03, 0.02); this.glow.material.color.setRGB(0.9 + k * 2.2, 0.28 + k * 0.8, 0.08 + k * 0.3); }
   dispose() { this.skin.material.dispose(); this.parts.geometry.dispose(); this.parts.material.dispose(); this.glass.material.dispose(); this.glow.material.dispose(); for (const b of this.burn) b.material.dispose(); }
 }
 let cg; const coneGeo = () => (cg ||= (() => { const g = new THREE.CylinderGeometry(0.12, 0.92, 1, 18, 8, true); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); return g; })());

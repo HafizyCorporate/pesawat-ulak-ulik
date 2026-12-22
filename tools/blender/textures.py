@@ -180,7 +180,7 @@ if want('rug'):
     a = np.asarray(im.resize((W, Hh), Image.LANCZOS)).astype(float) / 255
     y, x = np.mgrid[0:Hh, 0:W]; loop = (np.sin(x * np.pi / 3.0 + (y // 6 % 2) * np.pi) * .5 + .5) * (np.sin(y * np.pi / 3) * .5 + .5)
     nn = noise(2048, .7, 1, 1, 51)[:Hh, :W]
-    a = a * (.72 + .25 * loop + .06 * nn)[..., None]; a = a * .92 + .02
+    a = a * (.76 + .22 * loop + .022 * nn)[..., None]; a = a * .92 + .02
     save('rug_albedo', a); hh = loop + nn * .3; save('rug_normal', normal(hh, .8)[:512, :512])
 
 # ---- poster (atlas 2x2) ----
