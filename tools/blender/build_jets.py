@@ -1,4 +1,4 @@
-"""Bangun 10 pesawat + aksesoris + kokpit -> GLB.  python build_jets.py <out_dir> [preview.png] [--only nama,nama|stores]
+"""Bangun 25 pesawat + aksesoris + kokpit -> GLB.  python build_jets.py <out_dir> [preview.png] [--only nama,nama|stores]
 Koordinat Blender: +Y hidung, +X kanan, +Z atas (glTF: hidung = -Z)."""
 import bpy, sys, os, json, math, numpy as np
 from mathutils import Vector
@@ -277,6 +277,8 @@ def apache():
     both(s); b.panel((0, -6.4, .4), (0, -7.8, .3), (0, -7.6, 2.3), (0, -8.35, 2.3), .12, nrm=(1, 0, 0)); b.rod((0, -7.2, .2), (0, -7.6, -.45), .045, M['frame']); b.wheel((0, -7.65, -.5), .2, .1); b.rod((0, -7.75, 1.75), (-.32, -7.75, 1.75), .07, M['metal'])
     return b, dict(len=15.2, rotor=[[0, -.1, 2.14, 5.7]], trotor=[[-.34, -7.75, 1.75, 1.15]], blades=4, muzzle=[[0, 6.3, -1.08]], nozzle=[[.95, -2.2, .6, .18], [-.95, -2.2, .6, .18]], tip=[2.75, .2, -.3], tipRail=1, pyl=[[1.45, .1, -.42], [2.2, .1, -.46]], belly=[0, .2, -.98], cheek=[.95, 2.6, -.7], cock=[0, 3.6, .95], fin=[0, -7.6, 1.5], nose=[.52, 3.2, -.1], cft=[.4, -2.2, .72])
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jets_baru.py')).read())
+
 # ================= AKSESORIS =================
 def fins4(b, y, r, sp, ch, mat, sweep=.5, rot=45, x=0, z=0):
     for k in range(4):
@@ -440,7 +442,7 @@ def skin_tex(name, L, hs, seed, extra):
     R = ln * .55 + .45; R = R * (1 + tn * .5 + cloud * .022 + streak * .028 + fine * .01) * (1 - dirt * .22) * .86
     G = .46 + streak * .035 + cloud * .03 + dirt * .22 - tn * .3
     soot = np.clip((y - .80) / .2, 0, 1) ** 1.5 * (.5 + .22 * streak); Bc = np.clip(dirt * .55 + soot + np.clip(streak - 1, 0, 3) * .06, 0, 1)
-    Image.fromarray((np.clip(np.stack([R, G, Bc], -1), 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/{name}_skin.webp', quality=88, method=6)
+    Image.fromarray((np.clip(np.stack([R, G, Bc], -1), 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/{name}_skin.webp', quality=80, method=6)
 
 def set_uv(o, L, hs, zl, zh):
     me = o.data; uv = me.uv_layers.new(name='UVMap'); n = len(me.loops); vi = np.empty(n, int); me.loops.foreach_get('vertex_index', vi); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)[vi]
@@ -479,10 +481,10 @@ ctl = {  # garis flap, aileron, kemudi
  'siluman': [(k, l) for k in (0, 1) for l in ([(2.3, -4.1), (4.2, -3.9), (6.6, -3.5)], [(4.2, -3.9), (4.2, -4.9)], [(2.3, 1.2), (6.7, -2.9)])] + [(2, [(1.6, -6.2), (4.3, -6.2)])]}
 ctl.update(cocor=[(k, l) for k in (0, 1) for l in ([(1.2, -.55), (3.1, -.45), (3.1, -1.0)], [(3.1, -.4), (5.4, -.4)])] + [(2, [(.6, -4.55), (2.2, -4.6)])], tukan=[(k, l) for k in (0, 1) for l in ([(1, -.55), (3, -.4), (3, -.9)], [(3, -.35), (5.3, -.25)])], capung=[(k, [(x, 1.7), (x, .4)]) for k in (0, 1) for x in np.arange(.5, 4.2, .45)], badak=[(k, l) for k in (0, 1) for l in ([(1, -.6), (4.6, -.6), (4.6, -1.3)], [(4.7, -.5), (8.4, -.4)])], kilat=[(k, l) for k in (0, 1) for l in ([(3, -.7), (4.8, -.6), (4.8, -1)], [(4.9, -.5), (7.5, -.25)])], belalang=[])
 info = json.load(open(f'{OUT}/jets.json')) if ONLY and os.path.exists(f'{OUT}/jets.json') else {}; objs = []
-for i, (nm, fn, hs, zl, zh, T) in enumerate([('elang', f16, 5, -1.5, 3.6, 1.35), ('rajawali', su35, 7.6, -2, 4.3, 1.68), ('garuda', rafale, 5.5, -1.2, 4, 1.4), ('siluman', f22, 6.9, -1.2, 3.5, 1.6), ('cocor', p51, 5.7, -1.4, 1.9, 1.2), ('tukan', tucano, 5.7, -1, 2.3, 1.28), ('capung', biplane, 4.5, -1.7, 1.7, 1.0), ('badak', a10, 9, -1.6, 2.6, 1.5), ('kilat', p38, 7.8, -1, 1.4, 1.22), ('belalang', apache, 3, -2.1, 2.5, 1.42)]):
+for i, (nm, fn, hs, zl, zh, T) in enumerate([('elang', f16, 5, -1.5, 3.6, 1.35), ('rajawali', su35, 7.6, -2, 4.3, 1.68), ('garuda', rafale, 5.5, -1.2, 4, 1.4), ('siluman', f22, 6.9, -1.2, 3.5, 1.6), ('cocor', p51, 5.7, -1.4, 1.9, 1.2), ('tukan', tucano, 5.7, -1, 2.3, 1.28), ('capung', biplane, 4.5, -1.7, 1.7, 1.0), ('badak', a10, 9, -1.6, 2.6, 1.5), ('kilat', p38, 7.8, -1, 1.4, 1.22), ('belalang', apache, 3, -2.1, 2.5, 1.42), *BARU]):
     if ONLY and nm not in ONLY: continue
     b, inf = fn(); o = mesh(b, nm); L = inf['len'] + .1; set_uv(o, L, hs, zl, zh); ao(o, 2.2); k = T / inf['len']
-    PREV and ONLY or skin_tex(nm, L, hs, 40 + i * 7, ctl[nm]); o.scale = (k,) * 3; export(o, f'{OUT}/{nm}.glb'); o.scale = (1, 1, 1)
+    PREV and ONLY or skin_tex(nm, L, hs, 40 + i * 7, ctl.get(nm, [])); o.scale = (k,) * 3; export(o, f'{OUT}/{nm}.glb'); o.scale = (1, 1, 1)
     g = lambda p: [round(p[0] * k, 4), round(p[2] * k, 4), round(-p[1] * k, 4)] + [round(q * k, 4) for q in p[3:]]
     info[nm] = {a: (v if a in ('len', 'tipRail', 'blades') else [g(q) for q in v] if isinstance(v[0], list) else g(v)) for a, v in inf.items()}; info[nm].update(scale=round(k, 5), tris=sum(len(f) - 2 for f in b.f)); objs.append(o); print(nm, info[nm]['tris'])
 json.dump(info, open(f'{OUT}/jets.json', 'w'), indent=1)
@@ -490,6 +492,10 @@ st = []
 for nm, fn in dict(ir=st_ir, radar=st_radar, tank=st_tank, pod=st_pod, ecm=st_ecm, smoke=st_smoke, pylon=st_pylon, flare=st_flare, cft=st_cft, roket=st_rocket, bom=st_bomb, kanon=st_gun, sorot=st_lamp).items():
     o = mesh(fn(), nm); set_uv(o, 15, 5, -1, 1); st.append(o)
 export(st, f'{OUT}/stores.glb')
+al = []
+for nm, fn in ALAT.items(): b = fn(); o = mesh(b, nm); set_uv(o, 30, 10, -1, 1); ao(o, 1.2); al.append(o); print('alat', nm, sum(len(f) - 2 for f in b.f))
+export(al, f'{OUT}/alat.glb')
+if '--alat' in sys.argv: sys.exit()
 kk = []
 for nm, fn in dict(jet=kok_jet, heli=lambda: kok_jet(True), prop=kok_prop).items():
     b = fn(); o = mesh(b, nm); set_uv(o, 4, 1, -1, 1); uv = o.data.uv_layers['UVMap'].data; ao(o, .3); kk.append(o); print('kokpit', nm, sum(len(f) - 2 for f in b.f))
@@ -515,8 +521,8 @@ if PREV:
         m = bpy.data.materials[n]; m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']; p.inputs['Base Color'].default_value = (*col, 1); p.inputs['Roughness'].default_value = rough; p.inputs['Metallic'].default_value = met; p.inputs['Transmission Weight'].default_value = tr
         if em: p.inputs['Emission Color'].default_value = (1, .4, .1, 1); p.inputs['Emission Strength'].default_value = em
     mt('skin', (.33, .36, .4)); mt('cockpit', (.03, .03, .035)); mt('metal', (.25, .23, .21), .35, 1); mt('dark', (.012, .012, .014)); mt('glow', (1, .3, .1), em=3); mt('glass', (.7, .75, .8), .03, tr=1); mt('pilot', (.12, .15, .08)); mt('white', (.8, .8, .8)); mt('frame', (.12, .13, .14)); mt('accent', (.6, .08, .05))
-    for i, o in enumerate(objs): o.location = ((i % 3) * 19 - 19, -(i // 3) * 20 + 14, 2); o.rotation_euler = (0, 0, math.radians(205))
-    for i, o in enumerate(st): o.location = (-20 + i * 3.2, -24, 1.5); o.scale = (1.4,) * 3; o.rotation_euler = (0, 0, math.radians(215))
+    for i, o in enumerate(objs): o.location = ((i % 5) * 24 - 48, -(i // 5) * 26 + 24, 4); o.rotation_euler = (0, 0, math.radians(205))
+    for i, o in enumerate(st): o.location = (-20 + i * 3.2, -44, 1.5); o.scale = (1.4,) * 3; o.rotation_euler = (0, 0, math.radians(215))
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.5)); sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs[0].default_value = (.6, .7, .85, 1); sc.world.node_tree.nodes['Background'].inputs[1].default_value = .6
     l = bpy.data.lights.new('s', 'SUN'); l.energy = 3; l.angle = .05; lo = bpy.data.objects.new('s', l); lo.rotation_euler = (.7, .4, 0); bpy.context.collection.objects.link(lo)
-    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.lens = 48; c.location = (0, -62, 34); bpy.context.collection.objects.link(c); sc.camera = c; c.rotation_euler = (Vector((0, -3, 0)) - c.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = PREV; bpy.ops.render.render(write_still=True)
+    c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); c.data.lens = 48; c.location = (0, -92, 66); bpy.context.collection.objects.link(c); sc.camera = c; c.rotation_euler = (Vector((0, -3, 0)) - c.location).to_track_quat('-Z', 'Y').to_euler(); sc.render.filepath = PREV; bpy.ops.render.render(write_still=True)

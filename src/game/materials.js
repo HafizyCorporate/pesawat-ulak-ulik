@@ -1,21 +1,11 @@
 import * as THREE from 'three';
 const chunk = THREE.ShaderChunk;
-/** ukuran arena & titik rekam pantulan, dipakai bersama semua bahan arena */
-export const ROOM = { uBx: { value: new THREE.Vector3(42, 31, 34) }, uBc: { value: new THREE.Vector3(0, 13, 0) } };
-const BOX = `
-  vec3 bx = reflectVec + vec3(1e-5); vec3 bt = max((uBx - vWP) / bx, (vec3(-uBx.x, 0.0, -uBx.z) - vWP) / bx);
-  reflectVec = normalize(vWP + reflectVec * min(min(bt.x, bt.y), bt.z) - uBc);`;
-const INV = 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );';
-/** bahan kamar: cahaya difus dari lightmap, pantulan dari env map yang diproyeksikan ke bentuk kamar */
+/** bahan arena: cahaya difus dari lightmap, pantulan dari rekaman langit (diredam di tempat gelap) */
 export function patchRoom(m) {
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, ROOM); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    const env = chunk.envmap_physical_pars_fragment.replace(INV, INV + BOX).replace('return PI * envMapColor.rgb * envMapIntensity;', 'return vec3(0.0);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec3 uBx; uniform vec3 uBc;').replace('#include <envmap_physical_pars_fragment>', env)
-      .replace('#include <lights_fragment_begin>', chunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 )', '#if 0 && ( NUM_DIR_LIGHTS > 0 )'))
-      .replace('#include <lights_fragment_maps>', chunk.lights_fragment_maps.replace('radiance += iblRadiance;', '#ifdef USE_LIGHTMAP\n iblRadiance *= clamp(dot(lightMapIrradiance, vec3(0.45)), mix(0.05, 0.55, metalnessFactor), 1.0);\n#endif\n radiance += iblRadiance;'));
-  };
-  m.customProgramCacheKey = () => 'kamar'; return m;
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', chunk.envmap_physical_pars_fragment.replace('return PI * envMapColor.rgb * envMapIntensity;', 'return vec3(0.0);'))
+    .replace('#include <lights_fragment_begin>', chunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 )', '#if 0 && ( NUM_DIR_LIGHTS > 0 )'))
+    .replace('#include <lights_fragment_maps>', chunk.lights_fragment_maps.replace('radiance += iblRadiance;', '#ifdef USE_LIGHTMAP\n iblRadiance *= clamp(dot(lightMapIrradiance, vec3(0.5)), 0.04, 1.0);\n#endif\n radiance += iblRadiance;')); };
+  m.customProgramCacheKey = () => 'arena'; return m;
 }
 const LIT = (s, u) => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun; uniform float uAmb;')
   .replace('#include <lights_fragment_begin>', chunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= uSun;'))
@@ -32,21 +22,21 @@ export function skinMaterial(tex, lv, pattern, decal, info, u) {
   const c = lv.c.map((h) => new THREE.Color('#' + h)), m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, metalness: lv.metal ?? 0.12, roughness: 1 });
   const L = info.scale * info.len, rep = { 0: 1.15, 1: 1.15, 2: 1.15, 6: 2.2, 7: 1.3, 9: 2.4, 10: 7, 12: 1, 13: 1.6 }[lv.p] ?? 1; const nose = info.nose;
   m.onBeforeCompile = (s) => {
-    LIT(s, u); Object.assign(s.uniforms, { uC: { value: c }, uPat: { value: pattern }, uDec: { value: decal }, uL: { value: L }, uNose: { value: new THREE.Vector4(nose[1], nose[2], L * 0.062, decal ? 1 : 0) }, uGloss: { value: lv.gloss ?? 0 } });
+    LIT(s, u); Object.assign(s.uniforms, { uC: { value: c }, uPat: { value: pattern }, uDec: { value: decal }, uL: { value: L }, uNose: { value: new THREE.Vector4(nose[1], nose[2], L * 0.062, decal ? 1 : 0) }, uGloss: { value: lv.gloss ?? 0 }, uPola: { value: new THREE.Vector4(rep, lv.p === 4 || lv.p === 5 ? 0 : 1, lv.p === 7 || lv.p === 12 ? 1 : lv.p === 4 || lv.p === 5 ? lv.p : 0, lv.metal ? 0 : 0.8) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform sampler2D uPat; uniform sampler2D uDec; uniform float uL; uniform vec4 uNose; uniform float uGloss; vec3 tx;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform sampler2D uPat; uniform sampler2D uDec; uniform float uL; uniform vec4 uNose; uniform float uGloss; uniform vec4 uPola; vec3 tx;')
       .replace('#include <map_fragment>', `
         tx = texture2D(map, vMapUv).rgb; vec3 on = normalize(vON);
-        vec2 pu = vec2(vOP.x + vOP.y * 0.35 * sign(vOP.x), vOP.z) / uL * ${rep.toFixed(2)} + 0.5; vec2 pm = texture2D(uPat, pu).rg;
+        vec2 pu = vec2(vOP.x + vOP.y * 0.35 * sign(vOP.x), vOP.z) / uL * uPola.x + 0.5; vec2 pm = texture2D(uPat, pu).rg;
         vec3 col = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g);
-        col = mix(col, uC[3], smoothstep(0.12, -0.28, on.y) * ${lv.p === 4 || lv.p === 5 ? '0.0' : '1.0'});
-        ${lv.p === 7 || lv.p === 12 ? 'col = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g);' : ''} ${lv.p === 4 ? 'col = mix(col, uC[3], smoothstep(-0.35, -0.8, on.y));' : ''} ${lv.p === 5 ? 'col = mix(col, uC[3], smoothstep(-0.02, -0.12, vOP.y));' : ''}
-        float nz = smoothstep(-0.452, -0.456, vOP.z / uL); col = mix(col, col * 0.55 + 0.02, nz * ${lv.metal ? '0.0' : '0.8'});
+        col = mix(col, uC[3], smoothstep(0.12, -0.28, on.y) * uPola.y);
+        if (uPola.z > 4.5) col = mix(col, uC[3], smoothstep(-0.02, -0.12, vOP.y)); else if (uPola.z > 3.5) col = mix(col, uC[3], smoothstep(-0.35, -0.8, on.y)); else if (uPola.z > 0.5) col = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g);
+        float nz = smoothstep(-0.452, -0.456, vOP.z / uL); col = mix(col, col * 0.55 + 0.02, nz * uPola.w);
         if (uNose.w > 0.5) { vec2 q = vec2((vOP.z - uNose.y) / (uNose.z * 2.0), (vOP.y - uNose.x) / uNose.z) * 0.5 + 0.5; if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && abs(on.x) > 0.25) { vec4 dc = texture2D(uDec, q); col = mix(col, dc.rgb / max(dc.a, 0.01), dc.a); } }
         col *= tx.r * 1.16; col = mix(col, col * vec3(0.30, 0.27, 0.25), tx.b * 0.62); diffuseColor.rgb *= col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(tx.g - uGloss + tx.b * 0.2, 0.12, 0.95);');
   };
-  m.customProgramCacheKey = () => 'cat' + lv.p + (lv.metal ? 1 : 0); return m;
+  m.customProgramCacheKey = () => 'cat'; return m;
 }
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const rnd = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -80,8 +70,12 @@ export function decalTexture(k) {   // gambar hidung; kiri = arah hidung
   if (k === 'petir') { g.beginPath(); for (const [x, y] of [[20, 128], [230, 40], [205, 108], [490, 70], [262, 216], [288, 148]]) g.lineTo(x, y); g.closePath(); g.fillStyle = '#f4c22b'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#16191d'; g.stroke(); }
   if (k === 'tengkorak') { g.translate(256, 132); const e = (x, y, a, b, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }; e(-66, -70, 32, 32, '#7a4f2b'); e(66, -70, 32, 32, '#7a4f2b'); e(0, 0, 98, 92, '#9a6638'); e(0, 34, 50, 38, '#e2c69b'); e(0, 18, 16, 11, '#1c130d'); e(-36, -26, 27, 23, '#26313a'); e(36, -26, 27, 23, '#26313a'); e(-40, -32, 11, 8, '#9fd0e6'); e(32, -32, 11, 8, '#9fd0e6'); g.strokeStyle = '#26313a'; g.lineWidth = 9; g.beginPath(); g.moveTo(-96, -34); g.lineTo(96, -34); g.stroke(); }
   const O = (x, y, a, b, f, rot = 0, st) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, a, b, rot, 0, 7); g.fill(); if (st) { g.strokeStyle = '#16191d'; g.lineWidth = st; g.stroke(); } };
+  if (k === 'bidik') { O(256, 128, 116, 116, '#1f3f7a', 0, 8); O(256, 128, 78, 78, '#f3f1ea'); O(256, 128, 40, 40, '#c22a2a'); }
+  if (k === 'garis') { g.lineWidth = 17; g.strokeStyle = '#f3f1ea'; for (let q = 0; q < 3; q++) { const x = 56 + q * 146; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(x + i * 27, 70); g.lineTo(x + i * 27 - 6, 190); g.stroke(); } g.beginPath(); g.moveTo(x - 22, 172); g.lineTo(x + 104, 88); g.stroke(); } }
+  if (k === 'sayap') { for (const q of [-1, 1]) for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(256 + q * 30, 118 + i * 15); g.quadraticCurveTo(256 + q * 130, 60 + i * 22, 256 + q * (236 - i * 36), 78 + i * 24); g.quadraticCurveTo(256 + q * 130, 104 + i * 20, 256 + q * 30, 134 + i * 12); g.fillStyle = i % 2 ? '#d9a63a' : '#f0c766'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#2b1f08'; g.stroke(); } O(256, 138, 48, 56, '#22303d', 0, 8); g.beginPath(); for (let i = 0; i < 10; i++) { const R = i % 2 ? 14 : 34, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(256 + Math.cos(a) * R, 138 + Math.sin(a) * R); } g.fillStyle = '#f0c766'; g.fill(); }
+  if (k === 'sekop') { g.translate(256, 124); g.beginPath(); g.moveTo(0, -112); g.bezierCurveTo(24, -60, 108, -28, 100, 34); g.bezierCurveTo(94, 78, 36, 84, 16, 48); g.lineTo(42, 112); g.lineTo(-42, 112); g.lineTo(-16, 48); g.bezierCurveTo(-36, 84, -94, 78, -100, 34); g.bezierCurveTo(-108, -28, -24, -60, 0, -112); g.fillStyle = '#121417'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#f3f1ea'; g.stroke(); }
   if (k === 'mata') { g.beginPath(); g.moveTo(90, 90); g.quadraticCurveTo(220, 30, 420, 60); g.quadraticCurveTo(380, 205, 240, 206); g.quadraticCurveTo(120, 200, 90, 90); g.fillStyle = '#f6f3e8'; g.fill(); g.lineWidth = 12; g.strokeStyle = '#16191d'; g.stroke(); O(230, 128, 50, 54, '#d8321f'); O(222, 126, 24, 30, '#120d0c'); O(206, 106, 10, 10, '#fff'); g.lineWidth = 26; g.beginPath(); g.moveTo(70, 92); g.quadraticCurveTo(230, 6, 440, 44); g.stroke(); }
-  if (k === 'angka') { O(256, 128, 118, 118, '#f3f1ea', 0, 11); g.font = '400 150px "Saira Stencil One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#16191d'; g.fillText('07', 256, 138); }
+  if (k === 'angka') { O(256, 128, 118, 118, '#f3f1ea', 0, 11); g.font = '400 150px "Hanken Grotesk Variable",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#16191d'; g.fillText('07', 256, 138); }
   if (k === 'bebek') { O(290, 160, 120, 66, '#f4c21f', 0, 9); O(185, 92, 62, 60, '#f4c21f', 0, 9); O(118, 106, 34, 15, '#e8661f', 0.1, 7); O(168, 76, 10, 12, '#16191d'); O(310, 150, 56, 30, '#e0a911', -0.2, 6); O(290, 160, 108, 54, 'rgba(0,0,0,0)'); }
   if (k === 'mahkota') { g.beginPath(); for (const [x, y] of [[96, 200], [80, 70], [170, 130], [256, 30], [342, 130], [432, 70], [416, 200]]) g.lineTo(x, y); g.closePath(); g.fillStyle = '#f2b632'; g.fill(); g.lineWidth = 11; g.strokeStyle = '#16191d'; g.stroke(); O(256, 164, 17, 20, '#c22a2a'); O(160, 172, 13, 15, '#2f6fc4'); O(352, 172, 13, 15, '#2f6fc4'); }
   if (k === 'api') { for (const [f, m] of [['#d8321f', 1], ['#f58a1f', 0.74], ['#ffd84a', 0.46]]) { g.save(); g.translate(60, 128); g.scale(m, m); g.fillStyle = f; g.beginPath(); g.moveTo(-20, 0); g.bezierCurveTo(0, -110, 140, -110, 220, -86); g.bezierCurveTo(190, -66, 190, -52, 230, -46); g.bezierCurveTo(320, -40, 350, -30, 420, -46); g.bezierCurveTo(370, -10, 340, -4, 300, 4); g.bezierCurveTo(360, 20, 380, 30, 410, 62); g.bezierCurveTo(310, 60, 280, 48, 230, 54); g.bezierCurveTo(200, 62, 200, 76, 226, 96); g.bezierCurveTo(120, 116, 0, 110, -20, 0); g.fill(); g.restore(); } }

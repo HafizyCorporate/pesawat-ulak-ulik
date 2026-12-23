@@ -3,10 +3,10 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { fileURLToPath } from 'node:url'; import { WebSocketServer } from 'ws'; import { randomInt } from 'node:crypto';
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
-const MAX = 6, MODES = ['duel', 'bebas', 'tim'], LEVELS = ['mudah', 'sedang', 'jago'], MAPS = ['kamar', 'mandi', 'dapur', 'keluarga', 'garasi'], ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MAX = 10, MODES = ['perang', 'tim', 'bebas', 'duel'], LEVELS = ['mudah', 'sedang', 'jago'], MAPS = ['kota', 'salju', 'gurun', 'pelabuhan'], ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const str = (s, n) => String(s ?? '').replace(/[<>&"'\u0000-\u001f]/g, '').trim().slice(0, n);
-function profile(p) { p = p && typeof p === 'object' ? p : {}; const up = {}, acc = {}; for (const [k, m] of Object.entries({ gun: 5, missile: 4, flare: 3, armor: 3, engine: 3 })) up[k] = Math.max(k === 'gun' ? 1 : 0, Math.min(m, p.up?.[k] | 0)); for (const k of ['livery', 'canopy', 'stores', 'trail', 'decal', 'shot', 'boom', 'lampu']) acc[k] = str(p.acc?.[k], 16); return { jet: str(p.jet, 16), up, acc }; }
-export function createServer({ port = 8787, host = '0.0.0.0', rate = 120 } = {}) {
+function profile(p) { p = p && typeof p === 'object' ? p : {}; const up = {}, acc = {}; for (const [k, m] of Object.entries({ gun: 5, missile: 4, flare: 3, armor: 3, engine: 3 })) up[k] = Math.max(k === 'gun' ? 1 : 0, Math.min(m, p.up?.[k] | 0)); for (const k of ['livery', 'canopy', 'stores', 'trail', 'decal', 'shot', 'boom', 'lampu', 'turbo']) acc[k] = str(p.acc?.[k], 16); return { jet: str(p.jet, 16), gun: str(p.gun, 16), up, acc }; }
+export function createServer({ port = 8787, host = '0.0.0.0', rate = 160 } = {}) {
   const rooms = new Map();
   const web = http.createServer((q, r) => {
     if (q.url === '/sehat') return r.end('ok'); let u; try { u = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400); return r.end(); }
@@ -26,7 +26,7 @@ export function createServer({ port = 8787, host = '0.0.0.0', rate = 120 } = {})
       if (m.t === 'ping') return send(w, { t: 'pong', n: +m.n || 0 });
       if (m.t === 'create' || m.t === 'join') {
         leave(w); w.name = str(m.name, 14) || 'Pilot'; w.prof = profile(m.prof); let r;
-        if (m.t === 'create') { let c; do c = Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join(''); while (rooms.has(c)); r = { code: c, host: w.id, c: [], mode: 'bebas', level: 'sedang', map: 'kamar', bots: true, play: false }; rooms.set(c, r); }
+        if (m.t === 'create') { let c; do c = Array.from({ length: 4 }, () => ABC[randomInt(ABC.length)]).join(''); while (rooms.has(c)); r = { code: c, host: w.id, c: [], mode: 'perang', level: 'sedang', map: 'kota', bots: true, play: false }; rooms.set(c, r); }
         else { r = rooms.get(str(m.code, 4).toUpperCase()); if (!r) return send(w, { t: 'err', m: 'Kode kamar tidak ditemukan.' }); if (r.play) return send(w, { t: 'err', m: 'Pertandingan sedang berjalan. Tunggu ronde berikutnya.' }); if (r.c.length >= MAX) return send(w, { t: 'err', m: 'Kamar sudah penuh.' }); }
         r.c.push(w); w.room = r; return info(r);
       }

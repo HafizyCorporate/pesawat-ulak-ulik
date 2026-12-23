@@ -1,9 +1,9 @@
 {
   "name": "pesawat-ulak-ulik",
-  "version": "0.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Game tempur pesawat mainan di kamar anak (Three.js + Capacitor)",
+  "description": "Game perang pesawat 5 lawan 5 dengan jurus, tiga jalur, dan medan bekas perang (Three.js + Capacitor)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -18,8 +18,7 @@
     "@capacitor/core": "^8.7.1",
     "@capacitor/haptics": "^8.0.3",
     "@capacitor/ios": "^8.7.1",
-    "@fontsource/saira-semi-condensed": "^5.3.1",
-    "@fontsource/saira-stencil-one": "^5.3.1",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "three": "^0.188.0",
     "ws": "^8.23.4"
   },

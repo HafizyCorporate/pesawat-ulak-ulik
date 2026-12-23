@@ -10,3 +10,4 @@ android/app/src/main/assets/public/
 ios/App/App/public/
 ios/App/Pods/
 ios/DerivedData/
+__pycache__/

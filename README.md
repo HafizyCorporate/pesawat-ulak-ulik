@@ -1,6 +1,6 @@
 # Pesawat Ulak-Ulik
 
-Game tempur pesawat mainan di dalam rumah, untuk HP (Android dan iOS) dan browser. Dibuat dengan Three.js dan dibungkus Capacitor. Ruangan dan pesawat dimodelkan lewat skrip Blender, dengan cahaya path tracing yang disimpan ke lightmap supaya tetap ringan di HP.
+Game perang pesawat 5 lawan 5 untuk HP (Android dan iOS) dan browser. Tiga jalur, tank, menara, markas, dan 25 pesawat dengan jurus masing-masing. Dibuat dengan Three.js dan dibungkus Capacitor. Medan dan pesawat dimodelkan lewat skrip Blender, dengan cahaya path tracing yang disimpan ke lightmap supaya tetap ringan di HP.
 
 ## Coba sekarang
 
@@ -15,17 +15,25 @@ Butuh Node 22 ke atas. Perintah lain: `npm test` (simulasi, AI, dan online), `np
 
 ## Isi game
 
-- **Mode:** duel, bebas tempur (5 pesawat), tim 3 lawan 3. Lawan AI punya tiga tingkat.
-- **Arena:** kamar anak, kamar mandi, dapur, ruang keluarga (malam), garasi. Semua benda di dalamnya bisa ditabrak.
-- **Pesawat:** 10 buah. Jet: Elang (gaya F-16), Garuda (Rafale), Rajawali (Su-35), Siluman (F-22), Badak (A-10). Baling-baling: Capung (biplane), Cocor Merah (P-51), Tukan (Super Tucano), Kilat Kembar (P-38). Helikopter: Belalang (Apache).
-- **Auto lock:** lawan yang terlihat di depan otomatis dikunci dan peluru mengejar titik di depannya. Bisa dibuat ringan atau dimatikan. Tembak otomatis ada di Setelan (bawaan: mati).
-- **Kamera:** jauh, sedang, dekat, dan kokpit dengan jam serta radar yang hidup.
-- **Senjata:** mulai dari kanon biasa. Rudal pengunci dan flare dibuka memakai koin hasil bertempur.
-- **Aksesoris berbayar:** 8 kelompok (tembakan laser/plasma/api, cat, ledakan, lampu, kanopi, pod, asap, gambar hidung). Hanya mengubah tampilan, jadi online tetap adil.
-- **Musik:** tiga lagu pertempuran, lagu menu, dan penutup menang/kalah, digubah di `tools/musik.py`.
-- **Online:** kamar berkode sampai 6 pemain, sisa tempat diisi bot. Kalau tuan rumah keluar, pemain lain mengambil alih bot.
+- **Mode:** Perang Jalur (5 lawan 5, hancurkan markas), Adu Regu (4 lawan 4), Bebas Tempur (8 pesawat), Duel. Lawan AI punya tiga tingkat.
+- **Medan perang:** Kota Hancur, Garis Beku, Badai Gurun, Pelabuhan Malam. Bangunan bisa dipakai berlindung, dan awan asap (hijau di peta kecil) menyembunyikan pesawat dari lawan.
+- **Pesawat:** 25 buah dari 1916 sampai sekarang, dalam enam peran. Tiap pesawat punya satu pasif, dua jurus, dan satu pamungkas yang terbuka di level 3. Bentuknya meniru gaya pesawat asli, namanya nama sendiri.
+- **Aturan jalur:** menara luar harus jatuh sebelum menara dalam, lalu markas. Tanpa tank kawan di dekatnya, bangunan hanya kena 40% luka.
+- **Senjata:** 10 senjata utama (senapan mesin sampai laser, plasma, petir, dan meriam rel), ditambah lima bagian yang bisa ditingkatkan: laras, rudal, suar, bodi, mesin.
+- **Aksesoris:** 9 kelompok. Hanya mengubah tampilan, jadi online tetap adil.
+- **Kamera:** taktis (dari atas), jauh, sedang, dekat, dan kokpit.
+- **Auto lock dan tembak otomatis** bisa diatur di Setelan.
+- **Online:** kamar berkode sampai 10 pemain, sisa tempat diisi bot. Kalau tuan rumah keluar, pemain lain mengambil alih.
 
-Kontrol komputer: WASD arah, Spasi tembak, Shift dorong, E rudal, F flare, V kamera.
+### Kendali
+
+| | Layar sentuh | Stik (DualSense, Xbox) | Papan ketik |
+| --- | --- | --- | --- |
+| Arah | tuas kiri | stik kiri | WASD / panah |
+| Tembak, turbo | tombol merah, panah ganda | R2, L2 | Spasi, Shift |
+| Jurus 1, 2, pamungkas | tombol jurus | kotak, segitiga, lingkaran atau R1 | 1, 2, 3 |
+| Rudal, suar | tombol kecil | L1, silang | E, F |
+| Kamera, papan skor, jeda | kanan atas | R3, Share, Options | V, Tab, Esc |
 
 ## Sebelum rilis ke toko aplikasi
 
@@ -48,25 +56,24 @@ Kontrol komputer: WASD arah, Spasi tembak, Shift dorong, E rudal, F flare, V kam
 
 ```sh
 python -m venv bl && bl/bin/pip install bpy pillow scipy opencv-python-headless mido   # Python 3.13
-bl/bin/python tools/blender/textures.py kerja/tex
-bl/bin/python tools/blender/photo_textures.py kerja/tex
-bl/bin/python tools/blender/textures_arena.py kerja/tex
-bl/bin/python tools/blender/build_jets.py kerja/jets
+bl/bin/python tools/blender/tekstur_perang.py kerja/texp
+bl/bin/python tools/blender/langit.py kerja/hdr kerja/texp        # HDRI Poly Haven yang namanya tertulis di skrip itu
+bl/bin/python tools/blender/build_jets.py kerja/final
 node tools/build-assets.mjs kerja jets && node tools/build-assets.mjs kerja tex
-# tiap arena: room (kamar anak), mandi, dapur, keluarga, garasi
-bl/bin/python tools/blender/build_mandi.py kerja/tex kerja/bk_mandi 4096 24
-bl/bin/python tools/blender/lightmap.py kerja/bk_mandi/lm_raw.npy public/assets/maps/mandi/lightmap.webp 84
-node tools/build-assets.mjs kerja arena:mandi=kerja/bk_mandi
-# musik (butuh fluidsynth, FluidR3_GM.sf2, ffmpeg)
+# tiap medan: kota, salju, gurun, pelabuhan (angka: ukuran lightmap, sampel)
+bl/bin/python tools/blender/arena_kota.py kerja/texp kerja/ar_kota 4096 24
+bl/bin/python tools/blender/lightmap.py kerja/ar_kota/lm_raw.npy public/assets/maps/kota/lightmap.webp 82
+node tools/build-assets.mjs kerja arena:kota=kerja/ar_kota
+# suara perang dan musik (butuh fluidsynth, FluidR3_GM.sf2, ffmpeg)
+python tools/suara.py kerja/suara public/assets/suara
 python tools/musik.py kerja/musik public/assets/musik
 ```
 
-`src/sim/data.js` memuat daftar arena, pesawat, dan aksesoris.
+`src/sim/heroes.js` memuat pesawat dan senjata, `src/sim/skill.js` jurusnya, dan `src/sim/data.js` medan, mode, peningkatan, serta aksesoris.
 
 ## Kredit
 
-- Tekstur foto dari [Poly Haven](https://polyhaven.com) (CC0); daftar namanya ada di `tools/blender/photo_textures.py` dan `tools/blender/textures_arena.py`.
-- Pemandangan luar jendela memakai HDRI "park" dari paket `@pmndrs/assets` (CC0) dan HDRI Poly Haven (CC0).
+- Tekstur foto dan langit dari [Poly Haven](https://polyhaven.com) (CC0); namanya ada di `tools/blender/tekstur_perang.py` dan `tools/blender/langit.py`.
 - Musik dibunyikan dengan soundfont FluidR3 GM (lisensi MIT) oleh Frank Wen.
-- Font Saira berlisensi OFL.
+- Font Hanken Grotesk berlisensi OFL.
 - Ikon dan splash dibuat oleh `tools/ikon.py`. Aset lain dibuat dari nol oleh skrip di `tools/`.
