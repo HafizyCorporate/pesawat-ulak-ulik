@@ -24,7 +24,7 @@ export const Sound = {
   /** n = nama tanpa angka (varian dipilih acak); d = jarak, membuat suara lebih pelan dan lebih redam */
   sfx(n, g = 1, pan = 0, { d = 0, rate = 1, gap = 0.03, to } = {}) {
     if (!spr || g < 0.012) return null; const T = v(); if (T - (last[n] ?? -9) < gap || busy > 46) return null; const k = pick(n); if (!k) return null; last[n] = T;
-    const [bf, t0, len] = spr.s[k], s = C.createBufferSource(), a = gain(g), p = C.createStereoPanner(), r = rate * (0.955 + Math.random() * 0.09); s.buffer = bf; s.playbackRate.value = r; p.pan.value = pan; let o = s; if (d > 14) { const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(700, 17000 * Math.exp(-d / 38)); s.connect(f); o = f; }
+    const [bf, t0, len] = spr.s[k], s = C.createBufferSource(), a = gain(g), p = C.createStereoPanner(), r = to ? rate : rate * (0.955 + Math.random() * 0.09); s.buffer = bf; s.playbackRate.value = r; p.pan.value = pan; let o = s; if (d > 14) { const f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(700, 17000 * Math.exp(-d / 38)); s.connect(f); o = f; }
     o.connect(a).connect(p).connect(to || FX); s.start(T, Math.max(0, t0), len); busy++; s.onended = () => { busy--; p.disconnect(); }; return s;
   },
   /** suara penyiar markas: antre, tidak tumpang tindih; penting = memotong antrean */
