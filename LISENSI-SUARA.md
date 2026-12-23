@@ -16,7 +16,7 @@ Perekam yang tercantum di OpenSFX: Aldor, David R Barnes / earthcalling, 1sticky
 
 ## Suara awak kapal
 
-`radio.mp3` dibuat `tools/radio.py` dengan suara saraf (neural) bahasa Indonesia `id_ID-news_tts-medium` dari [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices). Ini suara buatan komputer, bukan rekaman orang. Lisensi data latih model itu belum dipastikan, jadi periksa dulu sebelum game dijual, atau ganti dengan rekaman pengisi suara sungguhan: cukup ganti `radio.mp3` dan `radio.json`.
+`radio.mp3` dibuat `tools/radio.py` dengan model suara [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) dari OpenBMB (lisensi Apache-2.0, menurut kartu modelnya bebas dipakai komersial). Kapten dan petugas radionya adalah suara buatan yang dirancang dari uraian tertulis, tidak meniru orang sungguhan. Kejelasan tiap ucapan diperiksa dengan [whisper-small](https://huggingface.co/openai/whisper-small) dari OpenAI, yang tidak ikut di dalam game. Kalau nanti mau memakai rekaman pengisi suara sungguhan, cukup ganti `radio.mp3` dan `radio.json`.
 
 ## Musik
 

@@ -43,7 +43,7 @@ Butuh Node 22 ke atas. Perintah lain: `npm test` (kapal, medan, AI, online, dan 
 1. **Pembayaran masih mode tes**, tidak ada uang yang ditagih. Sambungkan Google Play Billing / StoreKit di `src/game/billing.js`, dan verifikasi pembelian di server.
 2. **Server online** perlu di-hosting dengan TLS (`wss://`). Setelah itu matikan `cleartext` di `capacitor.config.json` dan `usesCleartextTraffic` di `AndroidManifest.xml`.
 3. **Anti-curang:** server hanya meneruskan pesan dan tiap HP menghitung kapalnya sendiri. Cukup untuk main dengan teman, belum untuk pertandingan berhadiah.
-4. **Lisensi suara:** baca `LISENSI-SUARA.md`, terutama soal suara awak kapal.
+4. **Lisensi suara:** sebagian besar rekaman efek berlisensi CC BY-SA 3.0, jadi daftar pembuatnya harus ikut dicantumkan. Lihat `LISENSI-SUARA.md`.
 5. APK di atas adalah versi debug. Rilis butuh kunci tanda tangan sendiri.
 
 ## Struktur
@@ -72,7 +72,7 @@ bl/bin/python tools/blender/lightmap.py kerja/l_karang/lm_raw.npy public/assets/
 node tools/build-assets.mjs kerja laut:karang=kerja/l_karang
 # suara dan musik (butuh ffmpeg, fluidsynth, FluidR3_GM.sf2; sumber rekaman ada di LISENSI-SUARA.md)
 python tools/suara.py kerja/sumber kerja/suara public/assets/suara
-python tools/radio.py kerja/piper kerja/suara public/assets/suara
+python tools/radio.py kerja/model kerja/awak public/assets/suara     # model VoxCPM2, tanpa GPU sekitar setengah jam
 python tools/musik.py kerja/musik public/assets/musik
 ```
 
