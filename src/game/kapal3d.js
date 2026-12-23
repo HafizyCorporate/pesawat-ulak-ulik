@@ -1,0 +1,46 @@
+// Tampilan satu kapal: lambung, kubah meriam yang membidik, dayung, layar, radar, panji, hiasan haluan, lampu.
+import * as THREE from 'three';
+import { A } from './assets.js'; import { kapalMaterial, patternTexture, decalTexture, panjiTexture, glowSprite } from './materials.js'; import { KAPAL, LIVERY, LAYAR, LAMPU } from '../sim/data.js';
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), P3 = (p) => [p[0], p[2], -p[1]];   // koordinat Blender -> game
+export const TIM = { kawan: '3aa0ff', lawan: 'ff4438', N: 'e8b53a' };
+/** warna cahaya medan untuk bendera (diisi stage) */
+export const CAHAYA = { value: new THREE.Vector3(1, 1, 1) };
+const fg = {}; const benderaGeo = (w) => (fg[w] ||= new THREE.PlaneGeometry(w, w * 0.62, 12, 4).translate(w / 2, 0, 0));
+const benderaMat = (t, u) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, fog: false, uniforms: { t: { value: t }, w: u.uW, s: u.uSun, a: u.uAmb, o: { value: 1 }, l: CAHAYA }, vertexShader: 'uniform float w; varying vec2 u; varying float k; void main(){ u = uv; vec3 p = position; float f = uv.x; p.z += sin(uv.x * 7.0 - w * 6.0 + uv.y * 1.2) * 0.12 * f; p.y -= f * f * 0.06; k = cos(uv.x * 7.0 - w * 6.0 + uv.y * 1.2) * f; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }', fragmentShader: 'uniform sampler2D t; uniform float s, a, o; uniform vec3 l; varying vec2 u; varying float k; void main(){ vec4 c = texture2D(t, u); gl_FragColor = vec4(c.rgb * l * (0.45 * a + s * 0.75) * (0.85 + 0.3 * k), c.a * o);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+let tg; const tabung = () => (tg ||= new THREE.CylinderGeometry(1, 1, 1, 6, 1).rotateX(Math.PI / 2));
+/** ukuran hiasan haluan mengikuti besar kapal */
+export class KapalView extends THREE.Group {
+  /** id kapal, aksesoris, tim: 'kawan' | 'lawan' */
+  constructor(id, acc = {}, tim = 'kawan') {
+    super(); const J = A.kapal[id], K = (this.K = KAPAL[id]), I = (this.info = A.info[id]), u = (this.u = { uSun: { value: 1 }, uAmb: { value: 1 }, uKena: { value: 0 }, uW: { value: 0 } }), lv = acc.livery && acc.livery !== 'polos' ? LIVERY[acc.livery] : null, ly = LAYAR[acc.layar]?.c, tua = !!J.n.layar;
+    this.jenis = id; this.L = I.hi[1] - I.lo[1]; this.lebar = K.lb; this.tiang = I.hi[2]; const gambar = I.gambar || [I.hi[1] * 0.62, 0.55, Math.min(1.1, this.L * 0.1)];
+    const dasar = { rin: A.rin, lv, pattern: patternTexture(lv ? lv.p : 0), aksen: tua ? ly : null, bangun: tua ? null : ly, L: this.L }; this.mats = [kapalMaterial({ ...dasar, ao: J.ao, decal: acc.decal && acc.decal !== 'tidak' ? decalTexture(acc.decal) : null, gambar }, u)]; const m = this.mats[0];
+    const mesh = (n, ind = this) => { const q = J.n[n]; if (!q) return null; const o = new THREE.Mesh(q.g, m); o.position.copy(q.p); o.castShadow = o.receiveShadow = true; ind.add(o); return o; }; this.badan = mesh('badan'); this.kubah = []; for (let i = 0; J.n['k' + i]; i++) { const o = mesh('k' + i), k = I.kubah[i]; this.kubah.push({ o, arah: k ? k.arah : 1, laras: (k?.laras || [[0, 0.6, 0.15]]).map(P3), r: k?.arah < 0 ? Math.PI : 0 }); } this.layar = mesh('layar'); this.radar = mesh('putar'); this.kipas = mesh('kipas'); this.dy = [mesh('dayung_ka'), mesh('dayung_ki')].filter(Boolean); this.fase = Math.random() * 6;
+    const b = P3(I.bendera), lw = 0.7 + this.L * 0.055; this.panji = new THREE.Mesh(benderaGeo(+lw.toFixed(2)), benderaMat(panjiTexture(acc.panji || 'tim', TIM[tim]), u)); this.panji.position.set(b[0], b[1] - lw * 0.31, b[2]); this.panji.rotation.y = -Math.PI / 2; this.add(this.panji);
+    if (acc.haluan && acc.haluan !== 'tidak' && A.lain['h_' + acc.haluan]) { const hm = kapalMaterial({ rin: A.rin, ao: A.lainAO }, u), h = new THREE.Mesh(A.lain['h_' + acc.haluan], hm), q = P3(I.ujung); h.position.set(q[0], q[1], q[2]); h.scale.setScalar(0.75 + this.L * 0.035); h.castShadow = true; this.add(h); this.mats.push(hm); this.haluan = h; }
+    this.lampu(LAMPU[acc.lampu]);
+  }
+  lampu(L) {
+    this.nl = []; this.LP = L; if (!L) return; const I = this.info, bd = P3(I.bendera), uj = P3(I.ujung), ek = [0, I.ujung[2] * 0.9, -I.lo[1] - 0.3], w = this.lebar / 2;
+    if (L.nav) for (const [i, p] of [[0, [-w * 0.9, uj[1] + 0.1, uj[2] * 0.3]], [1, [w * 0.9, uj[1] + 0.1, uj[2] * 0.3]], [2, ek], [2, [bd[0], bd[1] + 0.15, bd[2]]]]) { const q = glowSprite(L.c[i], 0.9); q.position.set(...p); this.add(q); this.nl.push(q); }
+    if (L.neon) { const G = I.garis?.length ? I.garis.map(([y, x, z]) => [x + 0.04, z - 0.12, -y]) : Array.from({ length: 9 }, (_, i) => { const f = i / 8, y = I.lo[1] + 0.3 + f * (this.L * 0.92 - 0.3); return [w * Math.sqrt(Math.max(0.04, 1 - Math.pow(Math.max(0, f * 1.7 - 0.7), 2))) * 0.98, 0.55, -y]; }); for (const s of [-1, 1]) for (let i = 0; i < G.length - 1; i++) { const a = G[i], b = G[i + 1], x = s * (a[0] + b[0]) / 2, d = [s * (b[0] - a[0]), b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d), o = new THREE.Mesh(tabung(), new THREE.MeshBasicMaterial({ color: new THREE.Color('#' + L.c[i % L.c.length]).multiplyScalar(2.8) })); o.position.set(x, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.lookAt(o.position.clone().add(new THREE.Vector3(...d))); o.scale.set(0.035, 0.035, l); o.fi = i; this.add(o); this.nl.push(o); } }
+    if (L.beam) { const q = glowSprite(L.c[0], 1.4), an = P3(I.anjungan); q.position.set(an[0], an[1] + 0.35, an[2] - 0.2); this.add(q); this.nl.push(q); const g = new THREE.ConeGeometry(2.6, 20, 20, 1, true).translate(0, -10, 0).rotateX(Math.PI / 2 - 0.12), c = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color('#' + L.c[0]) } }, vertexShader: 'varying float z; void main(){ z = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform vec3 c; varying float z; void main(){ gl_FragColor = vec4(c * z * z * 0.16, 1.0); }' })); c.position.copy(q.position); c.renderOrder = 4; this.add(c); this.sorot = c; }
+  }
+  /** a = 1 pejal, < 1 tembus pandang (menghilang atau menyelam) */
+  tembus(a) { if (Math.abs((this.ta ?? 1) - a) < 0.01) return; this.ta = a; const t = a < 0.985; for (const m of this.mats) { if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = t ? a : 1; } this.panji.material.uniforms.o.value = a; for (const q of this.nl) q.visible = !t; if (this.sorot) this.sorot.visible = !t; }
+  /** arahkan semua kubah ke sudut dunia ay; yaw = arah kapal */
+  bidik(ay, yaw, aktif, dt) { for (const k of this.kubah) { const pusat = k.arah < 0 ? Math.PI : 0, e = wrap(ay - yaw - pusat), tuju = aktif ? pusat + Math.max(-2.35, Math.min(2.35, e)) : pusat, d = wrap(tuju - k.r); k.bisa = aktif && Math.abs(e) < 2.4; const n = pusat + Math.max(-2.36, Math.min(2.36, wrap(k.r - pusat) + Math.max(-2.6 * dt, Math.min(2.6 * dt, wrap(tuju - pusat) - wrap(k.r - pusat))))); void d; k.r = n; k.o.rotation.y = n; if (k.tolak > 0) { k.tolak = Math.max(0, k.tolak - dt * 2.2); k.o.position.z = k.z0 + Math.cos(n) * k.tolak * 0.22; k.o.position.x = k.x0 + Math.sin(n) * k.tolak * 0.22; } } }
+  /** titik ujung laras ke-i di dunia untuk salvo n peluru; j = nomor kapal kanan/kiri */
+  ujungLaras(i, n, sisi, arah, V) {
+    const B = this.kubah.filter((k) => k.bisa !== false && k.laras.length); if (B.length) { const L = []; for (const k of B) for (const l of k.laras) L.push([k, l]); const [k, l] = L[i % L.length]; if (k.z0 === undefined) { k.z0 = k.o.position.z; k.x0 = k.o.position.x; } k.tolak = 1; return V.set(...l).applyMatrix4(k.o.matrixWorld); }
+    const s = this.info.sisi; if (s.length) { const x = Math.sin(wrap(arah - sisi)) > 0 ? -1 : 1, M = s.filter((q) => q[0] * x > 0), q = M[Math.floor(i * M.length / Math.max(1, n)) % M.length]; if (q) return V.set(...P3(q)).applyMatrix4(this.matrixWorld); }
+    return V.set((Math.random() - 0.5) * this.lebar * 0.5, this.info.ujung[2] + 0.5, ((i + 0.5) / Math.max(1, n) - 0.5) * -this.L * 0.55).applyMatrix4(this.matrixWorld);
+  }
+  /** k = laju 0..1 */
+  tick(dt, t, k) {
+    this.u.uW.value = t + this.fase; if (this.u.uKena.value > 0) this.u.uKena.value = Math.max(0, this.u.uKena.value - dt * 5); if (this.radar) this.radar.rotation.y += dt * 1.7; if (this.kipas) this.kipas.rotation.z += dt * (6 + k * 22);
+    if (this.dy.length) { this.fd = (this.fd || 0) + dt * (0.7 + k * 3.6); const a = Math.min(1, 0.15 + k * 1.3); for (const o of this.dy) { const s = o.position.x > 0 ? 1 : -1; o.rotation.y = s * Math.sin(this.fd) * 0.34 * a; o.rotation.z = s * (Math.cos(this.fd) * 0.13 * a + 0.02); } }
+    if (this.LP) { const L = this.LP; if (L.nav) this.nl.forEach((q, i) => { const f = L.nav === 2 ? ((t * 1.5 + i * 0.25) % 1 < 0.1 ? 1 : 0.06) : i > 1 ? 0.85 + 0.15 * Math.sin(t * 7 + i) : 1; q.material.opacity = f; }); if (L.neon === 2) for (const q of this.nl) q.material.color.setHSL((t * 0.15 + (q.fi || 0) * 0.07) % 1, 0.9, 0.55).multiplyScalar(2.6); if (this.sorot) this.sorot.rotation.y = Math.sin(t * 0.7) * 0.7; }
+  }
+  dispose() { this.removeFromParent(); for (const m of this.mats) m.dispose(); this.panji.material.dispose(); for (const q of this.nl) q.material.dispose(); if (this.sorot) { this.sorot.geometry.dispose(); this.sorot.material.dispose(); } }
+}

@@ -12,31 +12,47 @@ const LIT = (s, u) => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragm
   .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nirradiance *= uAmb; radiance *= mix(0.45, 1.0, uAmb);'); };
 /** bahan benda bergerak: matahari & cahaya sekitar diatur per pesawat */
 export function patchLit(m, u) { m.onBeforeCompile = (s) => LIT(s, u); m.customProgramCacheKey = () => 'gerak'; return m; }
-export function patchParts(m, u) {
-  m.onBeforeCompile = (s) => { LIT(s, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 rm; varying vec2 vRM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;'); };
-  m.customProgramCacheKey = () => 'komponen'; return m;
-}
-/** cat pesawat: corak + garis panel + jelaga + gambar hidung */
-export function skinMaterial(tex, lv, pattern, decal, info, u) {
-  const c = lv.c.map((h) => new THREE.Color('#' + h)), m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, metalness: lv.metal ?? 0.12, roughness: 1 });
-  const L = info.scale * info.len, rep = { 0: 1.15, 1: 1.15, 2: 1.15, 6: 2.2, 7: 1.3, 9: 2.4, 10: 7, 12: 1, 13: 1.6 }[lv.p] ?? 1; const nose = info.nose;
+const GLSL_AXIS = `#ifdef USE_INSTANCING
+ mat3 mA = mat3(viewMatrix * modelMatrix * instanceMatrix);
+#else
+ mat3 mA = mat3(modelViewMatrix);
+#endif
+ vA0 = normalize(mA[0]); vA1 = normalize(mA[1]); vA2 = normalize(mA[2]);`;
+/** satu bahan untuk semua kapal dan benda laut. Tiap titik membawa lapis (pelat, papan, kain, kaca, ...) dan ruang cat (lambung, bangunan, aksen, geladak).
+ *  o: { ao, rin: tekstur rincian, lv: cat, pattern, decal, aksen: warna slot 3, bangun: warna slot 2, gambar: [y, z, lebar], L: panjang, badai } */
+export function kapalMaterial(o, u) {
+  const lv = o.lv, asli = !lv, C = (h) => new THREE.Color('#' + h), z4 = (h) => { const v = new THREE.Vector4(0, 0, 0, 0); if (h) { const c = C(h); v.set(c.r, c.g, c.b, 1); } return v; }, c = (lv?.c || ['808080', '808080', '808080', '808080']).map(C), m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, metalness: 0, roughness: 1 }), g = o.gambar || [0, 0, 1], p = lv?.p ?? 0;
+  const rep = { 6: 2.2, 7: 1.3, 9: 2.4, 10: 7, 12: 1, 13: 1.6 }[p] ?? 1.15; u.uKena ||= { value: 0 }; u.uW ||= { value: 0 }; u.uBocor ||= { value: 0 };
   m.onBeforeCompile = (s) => {
-    LIT(s, u); Object.assign(s.uniforms, { uC: { value: c }, uPat: { value: pattern }, uDec: { value: decal }, uL: { value: L }, uNose: { value: new THREE.Vector4(nose[1], nose[2], L * 0.062, decal ? 1 : 0) }, uGloss: { value: lv.gloss ?? 0 }, uPola: { value: new THREE.Vector4(rep, lv.p === 4 || lv.p === 5 ? 0 : 1, lv.p === 7 || lv.p === 12 ? 1 : lv.p === 4 || lv.p === 5 ? lv.p : 0, lv.metal ? 0 : 0.8) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform sampler2D uPat; uniform sampler2D uDec; uniform float uL; uniform vec4 uNose; uniform float uGloss; uniform vec4 uPola; vec3 tx;')
-      .replace('#include <map_fragment>', `
-        tx = texture2D(map, vMapUv).rgb; vec3 on = normalize(vON);
-        vec2 pu = vec2(vOP.x + vOP.y * 0.35 * sign(vOP.x), vOP.z) / uL * uPola.x + 0.5; vec2 pm = texture2D(uPat, pu).rg;
-        vec3 col = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g);
-        col = mix(col, uC[3], smoothstep(0.12, -0.28, on.y) * uPola.y);
-        if (uPola.z > 4.5) col = mix(col, uC[3], smoothstep(-0.02, -0.12, vOP.y)); else if (uPola.z > 3.5) col = mix(col, uC[3], smoothstep(-0.35, -0.8, on.y)); else if (uPola.z > 0.5) col = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g);
-        float nz = smoothstep(-0.452, -0.456, vOP.z / uL); col = mix(col, col * 0.55 + 0.02, nz * uPola.w);
-        if (uNose.w > 0.5) { vec2 q = vec2((vOP.z - uNose.y) / (uNose.z * 2.0), (vOP.y - uNose.x) / uNose.z) * 0.5 + 0.5; if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && abs(on.x) > 0.25) { vec4 dc = texture2D(uDec, q); col = mix(col, dc.rgb / max(dc.a, 0.01), dc.a); } }
-        col *= tx.r * 1.16; col = mix(col, col * vec3(0.30, 0.27, 0.25), tx.b * 0.62); diffuseColor.rgb *= col;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(tx.g - uGloss + tx.b * 0.2, 0.12, 0.95);');
+    LIT(s, u); Object.assign(s.uniforms, { uC: { value: c }, uPat: { value: o.pattern || patternTexture(0) }, uDec: { value: o.decal || patternTexture(0) }, uAO: { value: o.ao }, uRin: { value: o.rin }, uAks: { value: z4(o.aksen) }, uBan: { value: z4(o.bangun) }, uCat: { value: new THREE.Vector4(asli ? 0 : 1, lv?.metal ?? 0, lv?.gloss ?? 0, p === 4 || p === 5 ? 1 : 0) }, uGam: { value: new THREE.Vector4(-g[0], g[1], g[2], o.decal ? 1 : 0) }, uPj: { value: new THREE.Vector2(o.L || 10, rep) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _ls; uniform float uW; varying vec3 vOP, vON, vA0, vA1, vA2; varying vec2 vLS, vUa;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vOP = position; vON = normal; vLS = _ls.xy; vUa = uv; if (abs(_ls.x * 16.0 - 4.0) < 0.5) transformed += normal * (sin(uW * 2.3 + position.x * 2.1 + position.y * 1.7) + 0.5 * sin(uW * 3.9 + position.y * 3.1)) * 0.028;\n${GLSL_AXIS}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vOP, vON, vA0, vA1, vA2; varying vec2 vLS, vUa; uniform vec3 uC[4]; uniform sampler2D uPat, uDec, uAO; uniform sampler2DArray uRin; uniform vec4 uAks, uBan, uCat, uGam; uniform vec2 uPj; uniform float uKena; vec3 rN; float rR, rM, rE, rAO;`)
+      .replace('#include <color_fragment>', `{
+        int L = int(vLS.x * 16.0 + 0.5), S = int(vLS.y * 8.0 + 0.5); vec3 on = normalize(vON), an = abs(on); vec2 q; vec3 T, B; bool kayu = L == 2 || L == 3;
+        if (an.y > an.x && an.y > an.z) { if (kayu) { q = vOP.zx; T = vA2; B = vA0; } else { q = vOP.xz; T = vA0; B = vA2; } } else if (an.x > an.z) { q = vOP.zy; T = vA2; B = vA1; } else { q = vOP.xy; T = vA0; B = vA1; }
+        float lap = L == 1 || L == 6 ? 1.0 : L == 2 ? 2.0 : L == 3 ? 3.0 : L == 4 ? 4.0 : 0.0, sk = L == 2 ? 0.52 : L == 3 ? 0.85 : L == 4 ? 0.7 : lap > 0.5 ? 0.34 : 0.45; vec3 r = texture(uRin, vec3(q * sk, lap)).rgb; float kuat = L == 7 || L == 8 ? 0.0 : 1.0; rN = (T * (r.g - 0.5) + B * (r.b - 0.5)) * 2.0 * kuat * (kayu ? 1.5 : 1.1);
+        vec3 col = vColor.rgb; float bawah = smoothstep(0.03, -0.01, vOP.y);
+        if (uCat.x > 0.5 && S > 0 && S < 3 && L != 7 && L != 8) { vec2 pu = vec2(vOP.x * 0.6 + vOP.y * 1.3 * sign(vOP.x), vOP.z) / uPj.x * uPj.y + 0.5; vec2 pm = texture2D(uPat, pu).rg; vec3 k = mix(mix(uC[0], uC[1], pm.r), uC[2], pm.g); if (uCat.w > 0.5) k = mix(k, uC[3], smoothstep(0.55, 0.2, vOP.y)); if (S == 2) k = mix(k, uC[0] * 1.12 + 0.01, 0.45); col = mix(k, col, S == 1 ? bawah : 0.0); }
+        if (S == 3 && uAks.a > 0.5) col = uAks.rgb; if (S == 2 && uBan.a > 0.5) col = uBan.rgb;
+        if (uGam.w > 0.5 && S == 1 && an.x > 0.35) { vec2 d = vec2((vOP.z - uGam.x) / (uGam.z * 2.0), (vOP.y - uGam.y) / uGam.z) + 0.5; if (d.x > 0.0 && d.x < 1.0 && d.y > 0.0 && d.y < 1.0) { vec4 e = texture2D(uDec, d); col = mix(col, e.rgb / max(e.a, 0.01), e.a); } }
+        rAO = texture2D(uAO, vUa).r; col *= mix(1.0, r.r * 2.0, kuat * (kayu ? 0.8 : 0.62)); if (S == 1) { float kotor = smoothstep(0.42, 0.04, vOP.y) * (1.0 - bawah); col = mix(col, col * vec3(0.55, 0.5, 0.42) + vec3(0.012, 0.014, 0.008), kotor * (0.35 + 0.65 * smoothstep(0.42, 0.62, r.r))); }
+        rR = L == 1 ? 0.5 : kayu ? 0.74 : L == 4 ? 0.95 : L == 5 ? 0.36 : L == 6 ? 0.72 : L == 7 ? 0.07 : L == 10 ? 0.3 : 0.6; rM = L == 5 ? 0.85 : L == 10 ? 1.0 : L == 6 ? 0.25 : L == 1 ? 0.18 : L == 7 ? 0.2 : 0.0; rR = clamp(rR + (0.5 - r.r) * 0.5 * kuat, 0.05, 1.0); if (uCat.x > 0.5 && S > 0 && S < 3) { rM = max(rM, uCat.y); rR = clamp(rR - uCat.z, 0.12, 1.0); }
+        rE = L == 8 ? 2.6 : 0.0; if (L == 4) rE = uSun * 0.16; diffuseColor.rgb = col; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = rM;').replace('#include <normal_fragment_maps>', 'normal = normalize(normal + rN);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * rE + vec3(1.0, 0.86, 0.7) * uKena;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rAO; reflectedLight.indirectSpecular *= rAO * rAO; reflectedLight.directDiffuse *= 0.55 + 0.45 * rAO;');
   };
-  m.customProgramCacheKey = () => 'cat'; return m;
+  m.customProgramCacheKey = () => 'kapal'; return m;
+}
+/** daratan: pasir, rumput, dan batu dicampur menurut ketinggian dan kemiringan. t: [tekstur bawah, tengah, tebing], w: [warna bawah, tengah, tebing], b: [tinggi rumput, batas tebing] */
+export function daratMaterial(m, t, w, b) {
+  patchRoom(m); const lama = m.onBeforeCompile, W = w.map((h) => new THREE.Color('#' + h));
+  m.onBeforeCompile = (s) => { lama(s); Object.assign(s.uniforms, { tA: { value: t[0] }, tB: { value: t[1] }, tC: { value: t[2] }, uK: { value: W }, uB: { value: new THREE.Vector2(...b) } }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn; uniform sampler2D tA, tB, tC; uniform vec3 uK[3]; uniform vec2 uB;')
+      .replace('#include <color_fragment>', `{ vec2 p = vWp.xz; vec3 n = normalize(vWn); float e = texture2D(tC, p * 0.021).g, f = texture2D(tA, p * 0.13).g; vec3 a = texture2D(tA, p * 0.24).rgb * uK[0], b = texture2D(tB, p * 0.21).rgb * uK[1]; vec2 q = abs(n.x) > abs(n.z) ? vWp.zy : vWp.xy; vec3 c = texture2D(tC, q * 0.17).rgb * uK[2]; float g = smoothstep(-0.25, 0.35, vWp.y - uB.x + (e - 0.4) * 1.6 + (f - 0.5) * 0.7), k = smoothstep(uB.y + 0.07, uB.y - 0.09, n.y + (e - 0.4) * 0.35); vec3 o = mix(mix(a, b, g), c, k); float ba = smoothstep(0.38, 0.02, vWp.y); o *= mix(1.0, 0.52, ba); basah = ba; diffuseColor.rgb = o; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, 0.42, basah);').replace('void main() {', 'float basah = 0.0;\nvoid main() {'); };
+  m.customProgramCacheKey = () => 'darat'; return m;
 }
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const rnd = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -92,10 +108,19 @@ export function spriteAtlas() {   // 8 bingkai: asap, cahaya, percikan, api | bi
 }
 let gt; const glowTex = () => (gt ||= (() => { const [c, g] = cv(64), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.18, 'rgba(255,255,255,.8)'); q.addColorStop(0.5, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })());
 export function glowSprite(col, s) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: new THREE.Color('#' + col).multiplyScalar(2.2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); m.scale.setScalar(s); m.renderOrder = 6; return m; }
-const pg = {};
-/** bilah baling-baling terpuntir + cakram kabur (berputar pada sumbu z) */
-export function propGeo(R, n, kind) {
-  const key = `${R}${n}${kind}`; if (pg[key]) return pg[key]; const P = [], C = [], RM = [], N = [], I = [], col = new THREE.Color(), S = 9, ch = R * (kind === 'rotor' ? 0.075 : kind === 'ekor' ? 0.16 : n === 2 ? 0.2 : 0.17);
-  for (let b = 0; b < n; b++) { const a = b * 2 * Math.PI / n, ca = Math.cos(a), sa = Math.sin(a), o = P.length / 3; for (let i = 0; i <= S; i++) { const q = i / S, r = R * (0.06 + 0.94 * q), w = kind === 'rotor' ? ch : ch * (0.42 + 1.1 * q * (1 - q) * 1.9 + 0.1) * (i === S ? 0.45 : 1), t = kind === 'rotor' ? 0.12 : Math.atan2(0.42, 0.25 + q * 1.3); col.set(q > 0.88 && n > 2 ? '#d8a51e' : n === 2 ? '#7a4a26' : '#1b1d20'); for (const s of [-1, 0, 1]) { const u = s * w * 0.5 * Math.cos(t), z = s * w * 0.5 * Math.sin(t) - (s ? 0 : w * 0.07); P.push(ca * r - sa * u, sa * r + ca * u, z); C.push(col.r, col.g, col.b); RM.push(n === 2 ? 0.35 : 0.45, 0); } if (i < S) for (let s = 0; s < 2; s++) { const k = o + i * 3 + s; I.push(k, k + 3, k + 1, k + 1, k + 3, k + 4); } } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('rm', new THREE.Float32BufferAttribute(RM, 2)); g.setIndex(I); g.computeVertexNormals(); return (pg[key] = [g, new THREE.PlaneGeometry(R * 2, R * 2)]);
+/** panji di tiang: lambang buatan sendiri */
+const pj = {};
+export function panjiTexture(k, tim) {
+  const key = k + tim; if (pj[key]) return pj[key]; const [c, g] = cv(256, 160), T = '#' + tim, box = (a, x, y, w, h) => { g.fillStyle = a; g.fillRect(x, y, w, h); }, path = (P, f) => { g.fillStyle = f; g.beginPath(); P.forEach(([x, y]) => g.lineTo(x, y)); g.fill(); }, bul = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }, grs = (P, w, f) => { g.strokeStyle = f; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); P.forEach(([x, y]) => g.lineTo(x, y)); g.stroke(); };
+  if (k === 'merahputih') { box('#d01c1f', 0, 0, 256, 80); box('#f6f4ee', 0, 80, 256, 80); }
+  else if (k === 'tengkorak') { box('#131315', 0, 0, 256, 160); grs([[70, 30], [186, 134]], 12, '#e9e4d6'); grs([[186, 30], [70, 134]], 12, '#e9e4d6'); g.fillStyle = '#f3efe4'; g.beginPath(); g.ellipse(128, 68, 36, 34, 0, 0, 7); g.fill(); box('#f3efe4', 108, 88, 40, 28); bul(114, 70, 9, '#131315'); bul(142, 70, 9, '#131315'); path([[128, 80], [122, 92], [134, 92]], '#131315'); for (const x of [118, 128, 138]) box('#131315', x - 1.5, 102, 3, 14); }
+  else if (k === 'naga') { box('#7a1518', 0, 0, 256, 160); grs([[36, 118], [66, 70], [104, 104], [140, 58], [176, 92], [204, 50]], 20, '#e6b13a'); path([[190, 30], [238, 44], [214, 58], [232, 70], [196, 68]], '#e6b13a'); bul(208, 44, 4, '#2a0a0a'); for (const [x, y] of [[66, 58], [104, 88], [140, 44], [176, 76]]) path([[x - 9, y], [x, y - 22], [x + 9, y]], '#f4d27a'); }
+  else if (k === 'jangkar') { box('#16324f', 0, 0, 256, 160); grs([[128, 40], [128, 128]], 12, '#f1eee4'); grs([[100, 58], [156, 58]], 11, '#f1eee4'); g.strokeStyle = '#f1eee4'; g.lineWidth = 12; g.beginPath(); g.arc(128, 86, 44, 0.35, Math.PI - 0.35); g.stroke(); g.lineWidth = 7; g.beginPath(); g.arc(128, 30, 10, 0, 7); g.stroke(); }
+  else if (k === 'bintang') { box('#0e1e38', 0, 0, 256, 160); const P = []; for (let i = 0; i < 8; i++) { const r = i % 2 ? 16 : 64, a = i * Math.PI / 4 - Math.PI / 2; P.push([128 + Math.cos(a) * r, 80 + Math.sin(a) * r]); } path(P, '#f4d67c'); bul(128, 80, 9, '#fff'); }
+  else if (k === 'gurita') { box('#2a1746', 0, 0, 256, 160); bul(128, 60, 34, '#e86f8a'); for (let i = 0; i < 6; i++) { const x = 92 + i * 14.4, s = i < 3 ? -1 : 1; grs([[x, 76], [x + s * 6, 106], [x + s * 20, 122], [x + s * 30, 112 + (i % 2) * 14]], 9, '#e86f8a'); } bul(117, 60, 7, '#fff'); bul(139, 60, 7, '#fff'); bul(118, 62, 3, '#111'); bul(138, 62, 3, '#111'); }
+  else if (k === 'ombak') { box('#f1efe6', 0, 0, 256, 160); for (let j = 0; j < 3; j++) for (let i = -1; i < 5; i++) { g.strokeStyle = ['#1f5f96', '#2f86bd', '#6fb7d8'][j]; g.lineWidth = 12; g.beginPath(); g.arc(i * 64 + 32 + j * 16, 70 + j * 32, 30, Math.PI * 1.02, Math.PI * 1.98); g.stroke(); } }
+  else if (k === 'api') { box('#17181b', 0, 0, 256, 160); for (let i = 0; i < 7; i++) { const x = i * 42 - 4, h = 60 + (i * 37) % 48; path([[x - 26, 160], [x - 12, 160 - h * 0.6], [x + 2, 160 - h], [x + 16, 160 - h * 0.5], [x + 30, 160]], '#e2491f'); path([[x - 14, 160], [x, 160 - h * 0.55], [x + 14, 160]], '#f7b733'); } }
+  else if (k === 'matahari') { for (let i = 0; i < 9; i++) box(i % 2 ? '#f3efe4' : '#c22a2a', 0, i * 17.8, 256, 18); path(Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16, r = i % 2 ? 34 : 56; return [128 + Math.cos(a) * r, 80 + Math.sin(a) * r]; }), '#eab83a'); bul(128, 80, 28, '#c22a2a'); }
+  else { box(T, 0, 0, 256, 160); path([[0, 0], [90, 80], [0, 160]], '#ffffff'); bul(166, 80, 30, '#ffffff'); bul(166, 80, 18, T); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (pj[key] = t);
 }

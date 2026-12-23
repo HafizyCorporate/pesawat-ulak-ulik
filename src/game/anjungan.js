@@ -1,0 +1,23 @@
+// Ruang kemudi untuk kamera anjungan: jendela baja dan layar radar di kapal bermesin, roda kemudi dan pagar kayu di kapal layar dan dayung.
+import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { A } from './assets.js'; import { kapalMaterial } from './materials.js'; import { polos } from './medan.js';
+const kotak = (x, y, z, w, h, d, c, l = 0, rx = 0, rz = 0, ry = 0) => polos(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z).toNonIndexed(), c, l), tab = (x, y, z, r, h, c, l = 0, rx = 0, rz = 0, n = 10) => polos(new THREE.CylinderGeometry(r, r, h, n).rotateX(rx).rotateZ(rz).translate(x, y, z).toNonIndexed(), c, l);
+export class Anjungan extends THREE.Group {
+  constructor(p) {
+    super(); this.p = p; this.u = { uSun: { value: 0.6 }, uAmb: { value: 0.8 } }; this.kayu = !!p.K.gerak; const g = [];
+    if (this.kayu) {
+      const c = '6b4527', d = '8a5c34'; g.push(kotak(0, -0.62, -1.5, 3.6, 0.09, 0.14, d, 2), kotak(0, -1.05, -1.5, 3.6, 0.07, 0.08, c, 2)); for (let i = -8; i <= 8; i++) g.push(tab(i * 0.21, -0.86, -1.5, 0.028, 0.44, c, 2)); for (const s of [-1, 1]) g.push(tab(s * 1.5, -0.3, -1.5, 0.05, 1.3, c, 2), tab(s * 1.5, 0.36, -1.5, 0.07, 0.06, 'c9a24a', 5));
+      const r = (this.roda = new THREE.Mesh(mergeGeometries([polos(new THREE.TorusGeometry(0.27, 0.026, 8, 28).toNonIndexed(), d, 2), polos(new THREE.TorusGeometry(0.1, 0.03, 8, 18).toNonIndexed(), 'c9a24a', 5), ...Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return polos(new THREE.CylinderGeometry(0.014, 0.018, 0.38, 7).translate(0, 0.21, 0).rotateZ(a).toNonIndexed(), c, 2); })]), this.bahan())); r.position.set(0, -0.56, -0.92); r.rotation.x = -0.35; g.push(tab(0, -0.95, -0.98, 0.06, 0.8, c, 2, -0.1)); this.add(r);
+    } else {
+      const c = '59656b', d = '3d474d'; g.push(kotak(0, 0.5, -0.95, 3, 0.2, 0.12, c), kotak(0, 0.62, -0.4, 3, 0.05, 1.2, d), kotak(0, -0.46, -0.95, 3, 0.09, 0.14, c), kotak(0, -0.62, -0.72, 2.6, 0.24, 0.42, d, 0, 0.36)); for (const x of [-0.92, -0.31, 0.31, 0.92]) g.push(kotak(x, 0.02, -0.95, 0.045, 0.95, 0.07, c)); for (const s of [-1, 1]) g.push(kotak(s * 1.32, 0.02, -0.55, 0.07, 1.05, 0.95, c, 0, 0, 0, s * -0.25));
+      for (const [x, h] of [[-0.62, 'c23a2a'], [-0.56, 'e0a83c'], [-0.5, '49b86a'], [0.5, 'e0a83c'], [0.56, 'c23a2a']]) g.push(tab(x, -0.455, -0.66, 0.012, 0.03, h, 1)); g.push(tab(0.3, -0.42, -0.68, 0.035, 0.14, '2a2f33', 5), kotak(0.3, -0.345, -0.68, 0.03, 0.05, 0.11, 'c9a24a', 5, -0.4));
+      this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = 192; this.c2 = this.cv.getContext('2d'); this.tx = new THREE.CanvasTexture(this.cv); this.tx.colorSpace = THREE.SRGBColorSpace; const l = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: this.tx, toneMapped: false })); l.position.set(0, -0.44, -0.735); l.rotation.x = -0.62; this.add(l); g.push(kotak(0, -0.462, -0.75, 0.39, 0.39, 0.04, '1e2428', 0, -0.62 )); this.lyr = l;
+    }
+    const m = new THREE.Mesh(mergeGeometries(g), this.bahan()); this.add(m); this.traverse((o) => (o.frustumCulled = false)); this.tt = 0;
+  }
+  bahan() { return kapalMaterial({ rin: A.rin, ao: A.putih, aksen: '3aa0ff' }, this.u); }
+  draw(dt, m) {
+    const p = this.p; if (this.roda) { this.ry = (this.ry || 0) + (p.vy * 3 - (this.ry || 0)) * Math.min(1, dt * 4); this.roda.rotation.z = this.ry; } if (!this.cv || (this.tt -= dt) > 0) return; this.tt = 0.1; const g = this.c2, R = 60, w = m.w; g.fillStyle = '#04120f'; g.fillRect(0, 0, 192, 192); g.strokeStyle = '#1f7a5c'; g.lineWidth = 1.5; for (const r of [28, 56, 84]) { g.beginPath(); g.arc(96, 96, r, 0, 7); g.stroke(); } g.beginPath(); g.moveTo(96, 12); g.lineTo(96, 180); g.moveTo(12, 96); g.lineTo(180, 96); g.stroke(); const a = m.t * 2.2; g.strokeStyle = '#54f0b0'; g.lineWidth = 3; g.beginPath(); g.moveTo(96, 96); g.lineTo(96 + Math.cos(a) * 84, 96 + Math.sin(a) * 84); g.stroke();
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), t = (q, h, r) => { const x = q.x - p.x, z = q.z - p.z, X = x * c - z * s, Y = x * s + z * c; if (Math.hypot(X, Y) > R) return; g.fillStyle = h; g.beginPath(); g.arc(96 + X / R * 84, 96 + Y / R * 84, r, 0, 7); g.fill(); }; for (const u of w.units.values()) if (!u.dead && w.terlihat(p, u)) t(u, u.team === p.team ? '#4db1ff' : u.team === 'N' ? '#ffc34d' : '#ff6a5a', u.kind === 'perahu' ? 2.5 : 6); for (const q of w.kapal.values()) if (q !== p && !q.dead && (q.team === p.team || w.terlihat(p, q))) t(q, q.team === p.team ? '#4db1ff' : '#ff6a5a', 5); t(p, '#fff', 4); this.tx.needsUpdate = true;
+  }
+  dispose() { this.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.tx?.dispose(); }
+}

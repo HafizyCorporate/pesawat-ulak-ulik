@@ -1,4 +1,5 @@
 // Suara perang: semua efek dari assets/suara (dibuat tools/suara.py), musik dari assets/musik.
+import { S } from './save.js';
 let C, M, FX, LIM, MG, RG, on = 0.8, mv = 0.6, song = null, want = null, eng = null, amb = null, spr = null, off = 0, ready = null, radioT = 0, radioQ = [], busy = 0, ev = 0;
 const MUS = { perang1: 57.3134, perang2: 56.8421, perang3: 60, menu: 50 }, LOOP = { medan: 24, mjet: 4, mprop: 4, mheli: 4, sinar: 2, api: 3 }, bufs = new Map(), loops = {}, last = {}, vars = {}, beams = new Map();
 const v = () => C.currentTime, pick = (n) => { if (spr.s[n]) return n; const l = vars[n]; if (!l) return null; let i = (Math.random() * l.length) | 0; if (l.length > 1 && l[i] === last['_' + n]) i = (i + 1) % l.length; return (last['_' + n] = l[i]); };
@@ -28,7 +29,7 @@ export const Sound = {
     o.connect(a).connect(p).connect(to || FX); s.start(T, Math.max(0, t0 + off), len); busy++; s.onended = () => { busy--; p.disconnect(); }; return s;
   },
   /** suara penyiar markas: antre, tidak tumpang tindih; penting = memotong antrean */
-  radio(n, penting) { if (!spr || !(vars[n] || spr.s[n])) return; if (penting) radioQ = radioQ.filter((x) => x.p); else if (radioQ.length > 1) return; radioQ.push({ n, p: penting, t: v() }); this.radioTick(); },
+  radio(n, penting) { if (!S.set.suara || !spr || !(vars[n] || spr.s[n])) return; if (penting) radioQ = radioQ.filter((x) => x.p); else if (radioQ.length > 1) return; radioQ.push({ n, p: penting, t: v() }); this.radioTick(); },
   radioTick() { if (!spr || !radioQ.length || v() < radioT) return; const q = radioQ.shift(); if (v() - q.t > 5 && !q.p) return; const s = this.sfx(q.n, 0.95, 0, { to: RG, gap: 0 }); if (!s) return; const l = (spr.s[q.n] || spr.s[last['_' + q.n]])[1]; radioT = v() + l + 0.25; FX.gain.setTargetAtTime(0.62, v(), 0.05); FX.gain.setTargetAtTime(1, v() + l, 0.2); MG.gain.setTargetAtTime(mv * 0.28, v(), 0.05); MG.gain.setTargetAtTime(mv * 0.5, v() + l, 0.3); },
   /** kind: undefined jet, 'prop', 'heli', 'serang' */
   engine(run, kind) {

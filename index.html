@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><title>Pesawat Ulak-Ulik</title>
+<html lang="id"><head><meta charset="utf-8"><title>Kapal Ulak-Ulik</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#07090d"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="icon" href="./ikon.png"><link rel="apple-touch-icon" href="./ikon.png"></head>
 <body><canvas id="gl"></canvas>
-<div id="load"><h1>Pesawat<br>Ulak-Ulik</h1><div class="bar"><i id="lp"></i></div><p id="lt">Menyiapkan medan perang</p></div>
+<div id="load"><h1>Kapal<br>Ulak-Ulik</h1><div class="bar"><i id="lp"></i></div><p id="lt">Menyiapkan armada</p></div>
 <div id="menu" hidden></div><div id="tunggu" hidden><p></p><div id="vs"></div><div class="bar"><i></i></div></div>
 <div id="hud" hidden>
   <div id="hurt"></div><div id="sembunyi"><span>Tersembunyi</span></div><div id="marks"></div><div id="angka"></div><div id="panah"><i hidden></i><i hidden></i><i hidden></i><i hidden></i></div>
-  <div id="ret"><i></i><i></i><i></i><i></i></div><div id="gt" hidden><i></i><i></i><i></i><i></i><b></b><span></span></div><div id="lock" hidden><b></b></div>
+  <div id="gt" hidden><i></i><i></i><i></i><i></i><b></b><span></span></div><div id="lock" hidden><b></b></div>
   <canvas id="peta"></canvas>
   <div id="top"><div class="k"><small id="ta"></small><b id="sa"></b></div><span id="tm"></span><div class="l"><b id="sb"></b><small id="tb"></small></div></div>
   <div id="kanan"><button data-act="papan" aria-label="Papan skor" data-ik="papan"></button><button data-act="view" id="view" aria-label="Ganti kamera" data-ik="kamera"></button><button id="pause" aria-label="Jeda" data-ik="jeda"></button></div><div id="feed"></div>
-  <div id="warn"></div><div id="msg"></div><div id="kecil"></div><div id="xp"></div><div id="mati" hidden></div><div id="papan" hidden></div>
-  <div id="vit"><div id="lv"><b></b></div><div><div id="hp"><s></s><i></i><u></u><span></span></div><div id="en"><i></i></div></div></div>
+  <div id="warn"></div><div id="msg"></div><div id="kecil"></div><div id="xp"></div><div id="batal" data-ik="batal"></div><div id="mati" hidden></div><div id="papan" hidden></div>
+  <div id="vit"><div id="lv"><b></b></div><div><div id="ef"></div><div id="hp"><s></s><i></i><u></u><span></span></div><div id="en"><i></i></div><small id="kn"></small></div></div>
   <div id="stick"><div id="ring"><div id="nub"></div></div></div>
-  <div id="btns"><button data-act="fire" class="b fire" aria-label="Tembak" data-ik="tembak"></button><button data-act="s1" class="b jr j0" id="j0"></button><button data-act="s2" class="b jr j1" id="j1"></button><button data-act="ulti" class="b jr j2" id="j2"></button><button data-act="boost" class="b bst" aria-label="Turbo" data-ik="turbo"></button><button data-act="missile" class="b msl" aria-label="Rudal" data-ik="rudal"><em></em></button><button data-act="flare" class="b flr" aria-label="Suar" data-ik="suar"><em></em></button></div>
+  <div id="btns"><button data-act="fire" class="b fire" aria-label="Tembak meriam" data-ik="meriam"><em></em></button><button data-act="s1" class="b jr j0" id="j0"></button><button data-act="s2" class="b jr j1" id="j1"></button><button data-act="ulti" class="b jr j2" id="j2"></button><button data-act="boost" class="b bst" aria-label="Mesin penuh" data-ik="mesin"></button><button data-act="kunci" class="b knc" aria-label="Ganti sasaran" data-ik="sasaran"></button><button data-act="missile" class="b msl" aria-label="Rudal" data-ik="rudal"><em></em></button><button data-act="flare" class="b flr" aria-label="Umpan" data-ik="umpan"><em></em></button></div>
 </div>
 <div id="modal" hidden></div><div id="rot"><p>Putar HP ke posisi mendatar</p></div><div id="toast"></div>
 <script type="module" src="/src/main.js"></script></body></html>
