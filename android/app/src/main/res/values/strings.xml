@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Pesawat Ulak-Ulik</string>
-    <string name="title_activity_main">Pesawat Ulak-Ulik</string>
+    <string name="app_name">Kapal Ulak-Ulik</string>
+    <string name="title_activity_main">Kapal Ulak-Ulik</string>
     <string name="package_name">com.hafizycorporate.ulakulik</string>
     <string name="custom_url_scheme">com.hafizycorporate.ulakulik</string>
 </resources>

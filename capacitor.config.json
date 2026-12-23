@@ -1,6 +1,6 @@
 {
   "appId": "com.hafizycorporate.ulakulik",
-  "appName": "Pesawat Ulak-Ulik",
+  "appName": "Kapal Ulak-Ulik",
   "webDir": "dist",
   "backgroundColor": "#07090d",
   "server": { "androidScheme": "http", "cleartext": true },

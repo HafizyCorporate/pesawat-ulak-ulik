@@ -1,9 +1,9 @@
 {
-  "name": "pesawat-ulak-ulik",
-  "version": "1.2.0",
+  "name": "kapal-ulak-ulik",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Game perang pesawat 5 lawan 5 dengan jurus, tiga jalur, dan medan bekas perang (Three.js + Capacitor)",
+  "description": "Game perang kapal laut 5 lawan 5 dengan jurus, tiga jalur, dan 25 kapal dari zaman dayung sampai siluman (Three.js + Capacitor)",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
