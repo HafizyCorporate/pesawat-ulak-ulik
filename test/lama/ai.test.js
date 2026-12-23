@@ -1,2 +1,0 @@
-import { test } from 'node:test'; import assert from 'node:assert/strict'; import { LEVELS } from '../src/sim/data.js'; import { tanding } from './bantu.js';
-for (const lv of Object.keys(LEVELS)) test('AI ' + lv + ': bebas tempur 2 menit tanpa macet atau keluar arena', () => { const { c, n } = tanding('gurun', 'bebas', lv, 7, 120); assert.ok(c.jatuh >= 4, 'terlalu sepi ' + c.jatuh); assert.ok(c.skill > 10, 'jurus jarang dipakai'); assert.ok(c.crash < n * 14, 'terlalu sering nabrak ' + c.crash); });

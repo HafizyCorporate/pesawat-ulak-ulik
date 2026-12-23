@@ -1,0 +1,5 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import { SENJATA } from '../src/sim/data.js';
+test('semua nama suara yang dipanggil kode ada di berkas suara', () => {
+  const V = new Set(); for (const f of ['efek', 'radio']) { const j = JSON.parse(fs.readFileSync(`public/assets/suara/${f}.json`)); assert.ok(fs.existsSync(`public/assets/suara/${f}.mp3`)); for (const n in j.s) { assert.ok(j.s[n][1] > 0.03 && j.s[n][1] < 12, n); V.add(n); V.add(n.replace(/_?\d+$/, '')); } }
+  let src = ''; for (const f of ['game/match', 'game/audio', 'game/medan', 'ui/hud', 'ui/menu', 'main']) src += fs.readFileSync(`src/${f}.js`, 'utf8'); const N = new Set(Object.values(SENJATA).map((g) => g.s)); for (const m of src.matchAll(/(?:sfx|radio)\(([^)]*)/g)) for (const q of m[1].matchAll(/'([a-z][a-z0-9_]+)'/g)) N.add(q[1]); N.delete('obat'); N.delete('r_jatuh'); for (const i of [1, 2, 3, 4]) N.add('r_jatuh' + i); assert.deepEqual([...N].filter((n) => !V.has(n)), []); assert.ok(N.size > 60, 'nama ' + N.size);
+});
