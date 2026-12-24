@@ -1,5 +1,6 @@
 // Ikon garis buatan sendiri, 24x24. Dipakai HUD dan menu.
 const P = {
+  buka: '<path d="M6 9.5l6 6 6-6"/>',
   tembak: '<circle cx="12" cy="12" r="6.5"/><path d="M12 1.8v5.4M12 16.8v5.4M1.8 12h5.4M16.8 12h5.4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
   rudal: '<path d="M20.5 3.5c-3.6-.4-6.3.6-8.6 2.9L6 12.3l5.7 5.7 5.9-5.9c2.3-2.3 3.3-5 2.9-8.6z"/><path d="M8.2 10.1L4 10.6l-1.4 3.2 4.6.5M13.9 15.8l-.5 4.2-3.2 1.4-.5-4.6M6 18l-2.6 2.6"/>',
   salvo: '<path d="M4 17L13.5 7.5M9 20l9.5-9.5M3.5 11L10 4.5"/><path d="M13.5 7.5l.4-3.2 3.2-.4-.4 3.2zM18.5 10.5l.4-3.2 3.2-.4-.4 3.2zM10 4.5l.3-2 2-.3-.3 2z" fill="currentColor"/>',

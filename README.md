@@ -18,12 +18,13 @@ Butuh Node 22 ke atas. Perintah lain: `npm test` (kapal, medan, AI, online, dan 
 - **Mode:** Perang Jalur (5 lawan 5, hancurkan pangkalan), Adu Armada, Semua Lawan Semua, Duel. Lawan AI punya tiga tingkat.
 - **Medan:** Karang Rempah, Dermaga Hancur, Laut Beku, Malam Badai. Pulau dan reruntuhan bisa dipakai berlindung, dan kabut menyembunyikan kapal dari lawan sampai ia menembak.
 - **Kapal:** 25 buah dalam enam zaman dan enam peran. Tiap kapal punya satu pasif, dua jurus, dan satu pamungkas yang terbuka di level 3. Bentuk dan ceritanya merujuk ke kapal sungguhan, sebagian besar namanya nama sendiri.
-- **Tempo:** kapal punya bobot, jadi belok dan berhenti butuh waktu. Semua meriam baru menembak penuh kalau lambung dihadapkan ke lawan. Peluru meriam melengkung dan torpedo bisa dihindari.
+- **Tempo:** kapal punya bobot, jadi belok butuh waktu. Kapal hanya bergerak selama tuas digeser, dan mengerem begitu tuas dilepas. Semua meriam baru menembak penuh kalau lambung dihadapkan ke lawan. Peluru meriam melengkung dan torpedo bisa dihindari.
 - **Aturan jalur:** benteng luar harus jatuh sebelum benteng dalam, lalu pangkalan. Tanpa konvoi kawan di dekatnya, bangunan hanya kena 40% luka.
 - **Senjata:** 17 senjata utama (balista, cetbang, meriam lambung, meriam 460 mm, sampai laser dan meriam rel), ditambah lima bagian yang bisa ditingkatkan: meriam, rudal, umpan, zirah, mesin. Tiap kapal hanya bisa memasang senjata yang cocok.
 - **Aksesoris:** 126 pilihan dalam 10 kelompok. Hanya mengubah tampilan, jadi online tetap adil.
 - **Kamera:** taktis (dari atas), jauh, dekat, dan anjungan.
-- **Kunci sasaran dan tembak otomatis** bisa diatur dari menu jeda.
+- **Bidikan:** musuh terdekat dibidik otomatis dan ditandai, dengan garis putus-putus ke tempat peluru jatuh. Meriam hanya menembak kalau tombolnya ditekan. Tembak otomatis bisa dinyalakan dari menu jeda.
+- **Petunjuk:** satu kalimat pendek dan panah di air menunjukkan langkah berikutnya. Bisa dimatikan dari menu jeda.
 - **Online:** kamar berkode sampai 10 pemain, sisa tempat diisi bot. Kalau tuan rumah keluar, pemain lain mengambil alih.
 
 ### Kendali
@@ -31,12 +32,13 @@ Butuh Node 22 ke atas. Perintah lain: `npm test` (kapal, medan, AI, online, dan 
 | | Layar sentuh | Stik (DualSense, Xbox) | Papan ketik |
 | --- | --- | --- | --- |
 | Arah | tuas kiri | stik kiri | WASD / panah |
-| Tembak | tombol besar | R2 | Spasi |
+| Tembak | ketuk untuk satu salvo, tahan untuk terus menembak | R2 | Spasi |
 | Mesin penuh | tombol baling-baling | L2 | Shift |
 | Jurus 1, 2, pamungkas | ketuk, atau tahan dan geser untuk membidik | kotak, segitiga, lingkaran | 1, 2, 3 |
 | Ganti sasaran | tombol sasaran, atau ketuk kapalnya | R1 | Q |
 | Rudal, umpan | tombol kecil | L1, silang | E, F |
-| Kamera, papan skor, jeda | kanan atas | R3, Share, Options | V, Tab, Esc |
+| Peringkat kill, mati, assist | ketuk skor di atas | Share | Tab |
+| Kamera, jeda | kanan atas | R3, Options | V, Esc |
 
 ## Sebelum rilis ke toko aplikasi
 

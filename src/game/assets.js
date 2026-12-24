@@ -1,7 +1,7 @@
 // Pemuat aset: kapal, benda laut, medan. Semua tekstur dan geometri dibagi pakai antar kapal sejenis.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { Laut } from '../sim/laut.js'; import { patchRoom, daratMaterial } from './materials.js';
+import { Laut } from '../sim/laut.js'; import { patchRoom, daratMaterial, daunMaterial } from './materials.js';
 export const A = { kapal: {}, lain: {}, info: null, laut: null, room: null, map: null, rin: null, putih: null, surya: null };
 const U = (p) => 'assets/' + p, LM_RANGE = 8;
 // bahan medan: [tekstur, kasar, logam, kuat tonjolan]
@@ -51,8 +51,8 @@ export async function loadMap(id, onP) {
   await Promise.all([...use].filter((f) => !TC.has(f)).map((f) => T(tex(f, /albedo/.test(f))).then((t) => { t.repeat.setScalar(1 / 256); TC.set(f, t); })));
   if (A.room) { A.room.removeFromParent(); A.room.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.lightMap?.dispose(); o.material.dispose(); } }); A.sky?.dispose(); for (const [f, t] of TC) if (!use.has(f)) { t.dispose(); TC.delete(f); } }
   const alb = (n) => TC.get(`tex/${n}_albedo.webp`) || null, nor = (n) => TC.get(`tex/${n}_normal.webp`) || null, mats = {}, std = (o) => new THREE.MeshStandardMaterial({ lightMap: lm || A.putih, lightMapIntensity: Math.PI * (lm ? LM_RANGE : 1), ...o }), M = (n) => (mats[n] ||= (() => {
-    if (n === 'pijar') return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3.4, 3.4, 3.4) }); if (n === 'darat') { const m = daratMaterial(std({ roughness: 0.95 }), dr[0].map(alb), dr[1], dr[2]); m.name = n; return m; }
-    const d = TX[n]; if (!d) { console.warn('bahan?', n); return new THREE.MeshBasicMaterial({ color: '#f0f' }); } const [a, r, me, k] = d, m = patchRoom(std({ map: a ? alb(a) : null, normalMap: a ? nor(a) : null, roughness: r, metalness: me, vertexColors: true })); m.name = n; m.normalScale.setScalar(k); if (n === 'daun') m.side = THREE.DoubleSide; return m; })());
+    if (n === 'pijar') return new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3.4, 3.4, 3.4) }); if (n === 'darat') { const m = daratMaterial(std({ roughness: 0.95 }), dr[0].map(alb), dr[1], dr[2], Q === 'rendah'); m.name = n; return m; }
+    const d = TX[n]; if (!d) { console.warn('bahan?', n); return new THREE.MeshBasicMaterial({ color: '#f0f' }); } const [a, r, me, k] = d, m = (n === 'daun' ? daunMaterial : patchRoom)(std({ map: a ? alb(a) : null, normalMap: a ? nor(a) : null, roughness: r, metalness: me, vertexColors: true })); m.name = n; m.normalScale.setScalar(k); if (n === 'daun') m.side = THREE.DoubleSide; return m; })());
   let ganti = null; room.updateMatrixWorld(true); room.traverse((o) => { if (!o.isMesh) return; o.matrixAutoUpdate = false; o.updateMatrix(); if (o.name.startsWith('jauh') || o.parent?.name === 'jauh') { if (GUNUNG[id]) { o.geometry.dispose(); o.geometry = gunung(...GUNUNG[id]); o.position.set(0, 0, 0); o.scale.setScalar(1); o.quaternion.identity(); o.updateMatrix(); ganti = o; } o.material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: THREE.DoubleSide }); o.renderOrder = -1; return; } o.material = M(o.material.name); }); if (ganti) room.add(ganti);
   const n = meta.nx * meta.nz; A.meta = meta; A.laut = Laut.dari(meta, bin); A.surya = bin.slice(n * 3, n * 4); A.room = room; A.roomMats = Object.values(mats); A.sky = sky; A.map = id; return A;
 }

@@ -7,6 +7,15 @@ export function patchRoom(m) {
     .replace('#include <lights_fragment_maps>', chunk.lights_fragment_maps.replace('radiance += iblRadiance;', '#ifdef USE_LIGHTMAP\n iblRadiance *= clamp(dot(lightMapIrradiance, vec3(0.5)), 0.04, 1.0);\n#endif\n radiance += iblRadiance;')); };
   m.customProgramCacheKey = () => 'arena'; return m;
 }
+/** jam bersama untuk daun yang bergoyang */
+export const WAKTU = { value: 0 };
+/** daun: warna tidak seragam, tembus cahaya, tepi bergerigi, dan bergoyang ditiup angin */
+export function daunMaterial(m) {
+  patchRoom(m); const lama = m.onBeforeCompile; m.onBeforeCompile = (s) => { lama(s); s.uniforms.uJam = WAKTU; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uJam; varying vec3 vDp;').replace('#include <project_vertex>', `vec4 dw = modelMatrix * vec4(transformed, 1.0); vDp = dw.xyz; float dk = smoothstep(1.2, 5.0, dw.y); dw.x += (sin(uJam * 1.5 + dw.x * 0.6 + dw.z * 0.4) + 0.4 * sin(uJam * 3.7 + dw.x * 2.3 + dw.z * 1.9)) * 0.09 * dk; dw.z += cos(uJam * 1.2 + dw.z * 0.7) * 0.06 * dk; vec4 mvPosition = viewMatrix * dw; gl_Position = projectionMatrix * mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDp; float dh(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.5); }').replace('#include <color_fragment>', `#include <color_fragment>
+      { float a = dh(vDp * 0.55), b = dh(vDp * 7.0), l = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.15, 1.32, 0.42), 0.45) * mix(vec3(0.95, 1.12, 0.8), vec3(1.5, 1.32, 0.78), a) * (0.8 + 0.5 * b); }`).replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * lightMapSinar * 0.22;\n#include <opaque_fragment>`).replace('void main() {', 'vec3 lightMapSinar = vec3(0.0);\nvoid main() {').replace('#include <aomap_fragment>', '#ifdef USE_LIGHTMAP\n lightMapSinar = texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity;\n#endif\n#include <aomap_fragment>'); };
+  m.customProgramCacheKey = () => 'daun'; return m;
+}
 const LIT = (s, u) => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSun; uniform float uAmb;')
   .replace('#include <lights_fragment_begin>', chunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= uSun;'))
   .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nirradiance *= uAmb; radiance *= mix(0.45, 1.0, uAmb);'); };
@@ -22,13 +31,13 @@ const GLSL_AXIS = `#ifdef USE_INSTANCING
  *  o: { ao, rin: tekstur rincian, lv: cat, pattern, decal, aksen: warna slot 3, bangun: warna slot 2, gambar: [y, z, lebar], L: panjang, badai } */
 export function kapalMaterial(o, u) {
   const lv = o.lv, asli = !lv, C = (h) => new THREE.Color('#' + h), z4 = (h) => { const v = new THREE.Vector4(0, 0, 0, 0); if (h) { const c = C(h); v.set(c.r, c.g, c.b, 1); } return v; }, c = (lv?.c || ['808080', '808080', '808080', '808080']).map(C), m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, metalness: 0, roughness: 1 }), g = o.gambar || [0, 0, 1], p = lv?.p ?? 0;
-  const rep = { 6: 2.2, 7: 1.3, 9: 2.4, 10: 7, 12: 1, 13: 1.6 }[p] ?? 1.15; u.uKena ||= { value: 0 }; u.uW ||= { value: 0 }; u.uBocor ||= { value: 0 };
+  const rep = { 6: 2.2, 7: 1.3, 9: 2.4, 10: 7, 12: 1, 13: 1.6 }[p] ?? 1.15; u.uKena ||= { value: 0 }; u.uTim ||= { value: new THREE.Vector4(0, 0, 0, 0) }; u.uW ||= { value: 0 }; u.uBocor ||= { value: 0 };
   m.onBeforeCompile = (s) => {
     LIT(s, u); Object.assign(s.uniforms, { uC: { value: c }, uPat: { value: o.pattern || patternTexture(0) }, uDec: { value: o.decal || patternTexture(0) }, uAO: { value: o.ao }, uRin: { value: o.rin }, uAks: { value: z4(o.aksen) }, uBan: { value: z4(o.bangun) }, uCat: { value: new THREE.Vector4(asli ? 0 : 1, lv?.metal ?? 0, lv?.gloss ?? 0, p === 4 || p === 5 ? 1 : 0) }, uGam: { value: new THREE.Vector4(-g[0], g[1], g[2], o.decal ? 1 : 0) }, uPj: { value: new THREE.Vector2(o.L || 10, rep) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _ls; uniform float uW; varying vec3 vOP, vON, vA0, vA1, vA2; varying vec2 vLS, vUa;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vOP = position; vON = normal; vLS = _ls.xy; vUa = uv; if (abs(_ls.x * 16.0 - 4.0) < 0.5) transformed += normal * (sin(uW * 2.3 + position.x * 2.1 + position.y * 1.7) + 0.5 * sin(uW * 3.9 + position.y * 3.1)) * 0.028;\n${GLSL_AXIS}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vOP, vON, vA0, vA1, vA2; varying vec2 vLS, vUa; uniform vec3 uC[4]; uniform sampler2D uPat, uDec, uAO; uniform sampler2DArray uRin; uniform vec4 uAks, uBan, uCat, uGam; uniform vec2 uPj; uniform float uKena; vec3 rN; float rR, rM, rE, rAO;`)
+      varying vec3 vOP, vON, vA0, vA1, vA2; varying vec2 vLS, vUa; uniform vec3 uC[4]; uniform sampler2D uPat, uDec, uAO; uniform sampler2DArray uRin; uniform vec4 uAks, uBan, uCat, uGam; uniform vec2 uPj; uniform float uKena; uniform vec4 uTim; vec3 rN; float rR, rM, rE, rAO;`)
       .replace('#include <color_fragment>', `{
         int L = int(vLS.x * 16.0 + 0.5), S = int(vLS.y * 8.0 + 0.5); vec3 on = normalize(vON), an = abs(on); vec2 q; vec3 T, B; bool kayu = L == 2 || L == 3;
         if (an.y > an.x && an.y > an.z) { if (kayu) { q = vOP.zx; T = vA2; B = vA0; } else { q = vOP.xz; T = vA0; B = vA2; } } else if (an.x > an.z) { q = vOP.zy; T = vA2; B = vA1; } else { q = vOP.xy; T = vA0; B = vA1; }
@@ -41,18 +50,22 @@ export function kapalMaterial(o, u) {
         rR = L == 1 ? 0.5 : kayu ? 0.74 : L == 4 ? 0.95 : L == 5 ? 0.36 : L == 6 ? 0.72 : L == 7 ? 0.07 : L == 10 ? 0.3 : 0.6; rM = L == 5 ? 0.85 : L == 10 ? 1.0 : L == 6 ? 0.25 : L == 1 ? 0.18 : L == 7 ? 0.2 : 0.0; rR = clamp(rR + (0.5 - r.r) * 0.5 * kuat, 0.05, 1.0); if (uCat.x > 0.5 && S > 0 && S < 3) { rM = max(rM, uCat.y); rR = clamp(rR - uCat.z, 0.12, 1.0); }
         rE = L == 8 ? 2.6 : 0.0; if (L == 4) rE = uSun * 0.16; diffuseColor.rgb = col; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = rM;').replace('#include <normal_fragment_maps>', 'normal = normalize(normal + rN);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * rE + vec3(1.0, 0.86, 0.7) * uKena;').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rAO; reflectedLight.indirectSpecular *= rAO * rAO; reflectedLight.directDiffuse *= 0.55 + 0.45 * rAO;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * rE + vec3(1.0, 0.86, 0.7) * uKena + uTim.rgb * uTim.a * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.6);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= rAO; reflectedLight.indirectSpecular *= rAO * rAO; reflectedLight.directDiffuse *= 0.55 + 0.45 * rAO;');
   };
   m.customProgramCacheKey = () => 'kapal'; return m;
 }
 /** daratan: pasir, rumput, dan batu dicampur menurut ketinggian dan kemiringan. t: [tekstur bawah, tengah, tebing], w: [warna bawah, tengah, tebing], b: [tinggi rumput, batas tebing] */
-export function daratMaterial(m, t, w, b) {
+export function daratMaterial(m, t, w, b, hemat) {
   patchRoom(m); const lama = m.onBeforeCompile, W = w.map((h) => new THREE.Color('#' + h));
   m.onBeforeCompile = (s) => { lama(s); Object.assign(s.uniforms, { tA: { value: t[0] }, tB: { value: t[1] }, tC: { value: t[2] }, uK: { value: W }, uB: { value: new THREE.Vector2(...b) } }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn; uniform sampler2D tA, tB, tC; uniform vec3 uK[3]; uniform vec2 uB;')
-      .replace('#include <color_fragment>', `{ vec2 p = vWp.xz; vec3 n = normalize(vWn); float e = texture2D(tC, p * 0.021).g, f = texture2D(tA, p * 0.13).g; vec3 a = texture2D(tA, p * 0.24).rgb * uK[0], b = texture2D(tB, p * 0.21).rgb * uK[1]; vec2 q = abs(n.x) > abs(n.z) ? vWp.zy : vWp.xy; vec3 c = texture2D(tC, q * 0.17).rgb * uK[2]; float g = smoothstep(-0.25, 0.35, vWp.y - uB.x + (e - 0.4) * 1.6 + (f - 0.5) * 0.7), k = smoothstep(uB.y + 0.07, uB.y - 0.09, n.y + (e - 0.4) * 0.35); vec3 o = mix(mix(a, b, g), c, k); float ba = smoothstep(0.38, 0.02, vWp.y); o *= mix(1.0, 0.52, ba); basah = ba; diffuseColor.rgb = o; }`)
+      .replace('#include <color_fragment>', `{ vec2 p = vWp.xz; vec3 n = normalize(vWn); float e = texture2D(tC, p * 0.021).g, f = texture2D(tA, p * 0.13).g; vec3 a = texture2D(tA, p * 0.24).rgb * uK[0], b = texture2D(tB, p * 0.21).rgb * uK[1]; vec2 q = abs(n.x) > abs(n.z) ? vWp.zy : vWp.xy; vec3 c = texture2D(tC, q * 0.17).rgb * uK[2]; float g = smoothstep(-0.25, 0.35, vWp.y - uB.x + (e - 0.4) * 1.6 + (f - 0.5) * 0.7), k = smoothstep(uB.y + 0.07, uB.y - 0.09, n.y + (e - 0.4) * 0.35); vec3 o = mix(mix(a, b, g), c, k);
+        #ifndef HEMAT
+        float tj = texture2D(tA, p * 0.24 + vec2(0.006, 0.004)).g - texture2D(tA, p * 0.24 - vec2(0.006, 0.004)).g, tk = texture2D(tC, q * 0.17 + vec2(0.005, 0.007)).g - texture2D(tC, q * 0.17 - vec2(0.005, 0.007)).g; o *= clamp(1.0 + mix(tj * (1.0 - g * 0.5), tk, k) * 2.6, 0.55, 1.6) * (0.82 + 0.42 * smoothstep(0.25, 0.75, texture2D(tC, p * 0.013 + 0.37).g + (f - 0.5) * 0.3));
+        #endif
+        float ba = smoothstep(0.38, 0.02, vWp.y); o *= mix(1.0, 0.52, ba); basah = ba; diffuseColor.rgb = o; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, 0.42, basah);').replace('void main() {', 'float basah = 0.0;\nvoid main() {'); };
-  m.customProgramCacheKey = () => 'darat'; return m;
+  if (hemat) m.defines = { ...m.defines, HEMAT: 1 }; m.customProgramCacheKey = () => 'darat'; return m;
 }
 const cv = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const rnd = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -97,12 +110,17 @@ export function decalTexture(k) {   // gambar hidung; kiri = arah hidung
   if (k === 'api') { for (const [f, m] of [['#d8321f', 1], ['#f58a1f', 0.74], ['#ffd84a', 0.46]]) { g.save(); g.translate(60, 128); g.scale(m, m); g.fillStyle = f; g.beginPath(); g.moveTo(-20, 0); g.bezierCurveTo(0, -110, 140, -110, 220, -86); g.bezierCurveTo(190, -66, 190, -52, 230, -46); g.bezierCurveTo(320, -40, 350, -30, 420, -46); g.bezierCurveTo(370, -10, 340, -4, 300, 4); g.bezierCurveTo(360, 20, 380, 30, 410, 62); g.bezierCurveTo(310, 60, 280, 48, 230, 54); g.bezierCurveTo(200, 62, 200, 76, 226, 96); g.bezierCurveTo(120, 116, 0, 110, -20, 0); g.fill(); g.restore(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.premultiplyAlpha = true; t.flipY = true; return (decs[k] = t);
 }
+/** gumpalan asap dan api bergerigi dari derau bertumpuk; api = warna panas di tengah */
+function gumpal(g, x0, y0, S, api) {
+  const r = rnd(api ? 77 : 23), G = 64, P = Array.from({ length: G * G }, r), D = g.createImageData(S, S), o = D.data, no = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, h = y - j, u = f * f * (3 - 2 * f), v = h * h * (3 - 2 * h), q = (a, b) => P[(b & 63) * G + (a & 63)]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }, fb = (x, y) => { let a = 0, k = 0.5; for (let i = 0; i < 5; i++) { a += k * no(x, y); x = x * 2.03 + 5.1; y = y * 2.03 + 3.7; k *= 0.5; } return a; }, sm = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const x = i / S * 2 - 1, y = j / S * 2 - 1, d = Math.hypot(x, y), a = fb(x * 2.6 + 9, y * 2.6 + 9), b = 1 - Math.abs(fb(x * 4.2 + 21, y * 4.2 + 13) * 2 - 1), n = a * 0.62 + b * 0.38, k = (j * S + i) * 4, al = sm(0.16, 0.62, n * 1.25 - d * 0.82 + 0.17) * sm(1, 0.82, d); if (api) { const h = sm(0.25, 1.0, n * 1.3 - d * 0.55 + 0.1); o[k] = 255; o[k + 1] = 70 + 180 * h; o[k + 2] = 12 + 190 * h * h; o[k + 3] = al * 235; } else { const v = 150 + 105 * sm(0.3, 0.75, n); o[k] = o[k + 1] = o[k + 2] = v; o[k + 3] = al * 225; } }
+  g.putImageData(D, x0, y0);
+}
 export function spriteAtlas() {   // 8 bingkai: asap, cahaya, percikan, api | bintang, hati, konfeti, cincin
-  const [c, g] = cv(1024, 512), r = rnd(5), rad = (x, y, R, st) => { const q = g.createRadialGradient(x, y, 0, x, y, R); for (const [o, col] of st) q.addColorStop(o, col); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); };
-  for (let i = 0; i < 70; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 62, q = 26 + r() * 30, v = 170 + r() * 85 | 0; rad(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, Math.min(q, 120 - d), [[0, `rgba(${v},${v},${v},.20)`], [0.6, `rgba(${v},${v},${v},.09)`], [1, `rgba(${v},${v},${v},0)`]]); }
+  const Z = 2, [c, g] = cv(1024 * Z, 512 * Z), r = rnd(5), rad = (x, y, R, st) => { const q = g.createRadialGradient(x, y, 0, x, y, R); for (const [o, col] of st) q.addColorStop(o, col); g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); };
+  gumpal(g, 0, 0, 256 * Z, false); gumpal(g, 256 * Z, 256 * Z, 256 * Z, true); g.scale(Z, Z);
   rad(384, 128, 124, [[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,255,255,.75)'], [0.4, 'rgba(255,255,255,.18)'], [1, 'rgba(255,255,255,0)']]);
   g.save(); g.translate(128, 384); g.scale(1, 0.09); const q = g.createRadialGradient(0, 0, 0, 0, 0, 120); q.addColorStop(0, '#fff'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 120, 0, 7); g.fill(); g.restore();
-  for (let i = 0; i < 60; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 72, R = 14 + r() * 34, v = r(); rad(384 + Math.cos(a) * d, 384 + Math.sin(a) * d, Math.min(R, 120 - d), [[0, `rgba(255,${150 + v * 105 | 0},${60 + v * 150 | 0},.34)`], [1, 'rgba(255,90,20,0)']]); }
   g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 10; i++) { const R = i % 2 ? 44 : 104, a = i * Math.PI / 5 - Math.PI / 2; g.lineTo(640 + Math.cos(a) * R, 128 + Math.sin(a) * R); } g.fill(); g.beginPath(); g.moveTo(896, 214); g.bezierCurveTo(740, 120, 800, 10, 896, 82); g.bezierCurveTo(992, 10, 1052, 120, 896, 214); g.fill(); g.fillRect(576, 344, 128, 80); g.strokeStyle = '#fff'; g.lineWidth = 9; g.shadowColor = '#fff'; g.shadowBlur = 16; g.beginPath(); g.arc(896, 384, 100, 0, 7); g.stroke(); g.shadowBlur = 0;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; return t;
 }
