@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Balapan Pesawat Ulak-Ulik</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; }
+  canvas { display: block; margin: 0 auto; height: 100vh; max-width: 100vw; object-fit: contain; }
+</style>
+</head>
+<body>
+<canvas id="c" width="540" height="960"></canvas>
+<script>
+const ctx = document.getElementById('c').getContext('2d');
+const W = 540, H = 960, START = 830, FINISH = 190, MAKS = 6;
+const WARNA = ['#ff5c7a', '#ffd23f', '#3ee6a0', '#4cc9ff', '#b98cff', '#ff9f43'];
+const PALSU = ['Budi', 'Sari', 'Joko', 'Rina', 'Agus', 'Dewi', 'Tono', 'Putri', 'Bayu', 'Wati'];
+const bintang = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 2 + 1 }));
+const menang = new Map();
+let pemain, fase, waktu, juara, info = '';
+
+function rondeBaru() {
+  pemain = []; fase = 'tunggu'; waktu = 8; juara = null;
+}
+
+// Semua kejadian masuk lewat sini. Nanti connector TikTok tinggal manggil fungsi ini.
+function kejadian(jenis, nama, jumlah = 1) {
+  let p = pemain.find(x => x.nama === nama);
+  if (jenis === 'komen' && !p && fase !== 'menang' && pemain.length < MAKS) {
+    p = { nama, y: START, boost: 0, turbo: 0, warna: WARNA[pemain.length] };
+    pemain.push(p);
+    info = nama + ' ikut balapan!';
+  }
+  if (!p || fase !== 'balap') return;
+  if (jenis === 'like') p.boost = Math.min(p.boost + jumlah * 3, 60);
+  if (jenis === 'gift') { p.turbo = 3; info = nama + ' dapet TURBO!'; }
+}
+
+function update(dt) {
+  if (fase === 'tunggu') {
+    if (pemain.length < 2) { waktu = 8; return; }
+    waktu -= dt;
+    if (waktu <= 0) fase = 'balap';
+  } else if (fase === 'balap') {
+    for (const p of pemain) {
+      p.y -= (22 + p.boost + (p.turbo > 0 ? 70 : 0)) * dt;
+      p.boost = Math.max(0, p.boost - 15 * dt);
+      p.turbo = Math.max(0, p.turbo - dt);
+    }
+    const sampai = pemain.filter(p => p.y <= FINISH).sort((a, b) => a.y - b.y)[0];
+    if (sampai) {
+      juara = sampai; fase = 'menang'; waktu = 5;
+      menang.set(juara.nama, (menang.get(juara.nama) || 0) + 1);
+    }
+  } else {
+    waktu -= dt;
+    if (waktu <= 0) rondeBaru();
+  }
+}
+
+function teks(isi, x, y, ukuran, warna = '#fff', rata = 'center') {
+  ctx.font = 'bold ' + ukuran + 'px sans-serif';
+  ctx.fillStyle = warna; ctx.textAlign = rata;
+  ctx.fillText(isi, x, y);
+}
+
+function pesawat(x, y, warna, turbo) {
+  ctx.fillStyle = turbo ? '#ff6a00' : '#ffd23f';
+  ctx.beginPath(); ctx.moveTo(x - 9, y + 22);
+  ctx.lineTo(x, y + (turbo ? 68 : 38) + Math.random() * 8);
+  ctx.lineTo(x + 9, y + 22); ctx.fill();
+  ctx.fillStyle = warna;
+  ctx.beginPath(); ctx.moveTo(x, y - 34);
+  ctx.quadraticCurveTo(x + 17, y - 14, x + 13, y + 22);
+  ctx.lineTo(x - 13, y + 22);
+  ctx.quadraticCurveTo(x - 17, y - 14, x, y - 34); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 13, y); ctx.lineTo(x - 27, y + 24); ctx.lineTo(x - 13, y + 20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 13, y); ctx.lineTo(x + 27, y + 24); ctx.lineTo(x + 13, y + 20); ctx.fill();
+  ctx.fillStyle = '#10163a';
+  ctx.beginPath(); ctx.arc(x, y - 9, 6, 0, 7); ctx.fill();
+}
+
+function gambar(dt) {
+  ctx.fillStyle = '#10163a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff99';
+  for (const b of bintang) {
+    b.y = (b.y + b.s * 30 * dt) % H;
+    ctx.fillRect(b.x, b.y, b.s, b.s);
+  }
+  teks('BALAPAN PESAWAT', W / 2, 52, 36, '#ffd23f');
+  teks('Komen "ikut"  •  Like = ngebut  •  Gift = turbo', W / 2, 86, 19);
+  [...menang].sort((a, b) => b[1] - a[1]).slice(0, 3)
+    .forEach(([n, k], i) => teks((i + 1) + '. ' + n + ' (' + k + 'x)', 20 + i * 175, 122, 18, '#9fd8ff', 'left'));
+  for (let x = 0; x < W; x += 30) {
+    ctx.fillStyle = (x / 30) % 2 ? '#fff' : '#555';
+    ctx.fillRect(x, FINISH - 40, 30, 10);
+  }
+  pemain.forEach((p, i) => {
+    const x = W / MAKS * (i + 0.5);
+    pesawat(x, p.y, p.warna, p.turbo > 0);
+    teks(p.nama, x, p.y + 92, 17, p.warna);
+  });
+  if (fase === 'tunggu') {
+    teks(pemain.length < 2 ? 'Ketik "ikut" buat main!' : 'Mulai dalam ' + Math.ceil(waktu), W / 2, H / 2, 34);
+  }
+  if (fase === 'menang') {
+    ctx.fillStyle = '#000b'; ctx.fillRect(0, H / 2 - 100, W, 190);
+    teks('PEMENANGNYA', W / 2, H / 2 - 30, 30);
+    teks(juara.nama, W / 2, H / 2 + 45, 60, juara.warna);
+  }
+  teks(info, W / 2, H - 25, 22, '#3ee6a0');
+}
+
+// Penonton bohongan. Hapus blok ini kalau sudah disambung ke TikTok beneran.
+setInterval(() => {
+  const acak = a => a[Math.floor(Math.random() * a.length)];
+  if (fase !== 'balap') return kejadian('komen', acak(PALSU));
+  const p = acak(pemain);
+  kejadian(Math.random() < 0.08 ? 'gift' : 'like', p.nama, 1 + Math.floor(Math.random() * 8));
+}, 350);
+
+let lalu = performance.now();
+function putar(kini) {
+  const dt = Math.min((kini - lalu) / 1000, 0.1);
+  lalu = kini;
+  update(dt); gambar(dt);
+  requestAnimationFrame(putar);
+}
+rondeBaru();
+requestAnimationFrame(putar);
+</script>
+</body>
+</html>
